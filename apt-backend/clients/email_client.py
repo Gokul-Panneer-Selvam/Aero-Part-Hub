@@ -1,7 +1,7 @@
 """Outbound email channels (Factory + Adapter). Business code only talks to `EmailChannel`.
 
 Providers: `console` (dev: logs the message), `smtp` (production), `memory` (tests: captured in `MemoryEmailChannel.sent`).
-WhatsApp/push channels join the same factory in module M10.
+Push notifications have their own factory in clients/push_client.py.
 """
 from __future__ import annotations
 

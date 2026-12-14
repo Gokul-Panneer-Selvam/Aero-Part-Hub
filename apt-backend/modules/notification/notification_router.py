@@ -29,7 +29,7 @@ from modules.notification.notification_exceptions import InvalidIdempotencyKey, 
 from utils.exceptions import PayloadTooLarge
 
 router = APIRouter(route_class=TypedRoute)
-Channel = Literal["email", "push", "whatsapp"]
+Channel = Literal["email", "push"]
 EXPO_TOKEN = re.compile(r"^(Exponent|Expo)PushToken\[[A-Za-z0-9_\-]{6,200}\]$")
 
 
@@ -47,7 +47,7 @@ def get_preferences(uow: UnitOfWork = Depends(get_uow), me: CustomerContext = De
 
 @router.put("/me/notification-preferences", tags=["Notifications"], summary="Opt in or out of promotions per channel; each change is recorded", response_model=PutPreferencesOut)
 def put_preferences(dto: PreferencesIn, uow: UnitOfWork = Depends(get_uow), me: CustomerContext = Depends(get_customer)):
-    changes = {c: v for c, v in (("email", dto.marketing_email), ("push", dto.marketing_push), ("whatsapp", dto.marketing_whatsapp)) if v is not None}
+    changes = {c: v for c, v in (("email", dto.marketing_email), ("push", dto.marketing_push)) if v is not None}
     ConsentService(uow.session).set_prefs(me.id, changes, "profile")
     return json_response(_prefs_view(uow, me.id))
 

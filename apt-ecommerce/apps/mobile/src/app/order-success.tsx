@@ -26,7 +26,7 @@ export default function OrderSuccess() {
       <Card style={{ gap: 10 }}>
         {row("Order reference", order?.reference ?? "—")}
         {row("Payment", `${order?.method ?? "—"} · confirmed`)}
-        {row("Delivery", a ? `${a.city}, ${a.state} ${a.postalCode}` : "DTDC standard · 3–6 days")}
+        {row("Delivery", a ? `${a.city}, ${a.state} ${a.postalCode}` : "Standard · 3–6 days")}
         {row("Total paid", order ? formatMoney(order.total) : "—")}
       </Card>
       <Button label="Track your order" icon="truck" onPress={() => router.replace(order ? `/orders/${order.reference}` : "/orders")} />

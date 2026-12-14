@@ -142,11 +142,11 @@ Alerts open automatically when `available ≤ threshold`. States: `action_needed
 |---|---|---|---|
 | GET | `/orders` | `orders.read` | List; filters `status` (csv), `paymentStatus`, `b2b`, `q` (order no., customer, email, AWB), `from`, `to`, `carrier` |
 | GET | `/orders/{orderNumber}` | `orders.read` | **OrderAdmin** with `allowedTransitions` |
-| POST | `/orders/{orderNumber}/transitions` 🔁🧾 | `orders.write` | `{ to, note? }` for `processing`, `packed`; `shipped` requires a shipment (below); `delivered` is set by DTDC events or manually with `note` + reason. Invalid → `409 INVALID_TRANSITION` (details list `allowed`) |
+| POST | `/orders/{orderNumber}/transitions` 🔁🧾 | `orders.write` | `{ to, note? }` for `processing`, `packed`; `shipped` requires a shipment (below); `delivered` is set by courier events or manually with `note` + reason. Invalid → `409 INVALID_TRANSITION` (details list `allowed`) |
 | POST | `/orders/{orderNumber}/cancel` 🔁🧾 | `orders.write` | `{ reason }` from `placed|processing|packed`; releases stock; if paid, creates a refund (see Payments) |
-| POST | `/orders/{orderNumber}/shipments` 🔁🧾 | `orders.write` | Create DTDC shipment `{ packages[], weightGrams }` → AWB + label; moves `packed → shipped` |
+| POST | `/orders/{orderNumber}/shipments` 🔁🧾 | `orders.write` | Create courier shipment `{ packages[], weightGrams }` → AWB + label; moves `packed → shipped` |
 | GET | `/orders/{orderNumber}/shipments/{id}/label` | `orders.read` | Label PDF |
-| POST | `/orders/{orderNumber}/shipments/{id}/refresh` | `orders.write` | Pull tracking from DTDC now |
+| POST | `/orders/{orderNumber}/shipments/{id}/refresh` | `orders.write` | Pull tracking from the courier now |
 | POST | `/orders/{orderNumber}/shipments/{id}/mark` 🧾 | `orders.write` | Manual `delivered | rto` with required note (carrier outage fallback) |
 | GET | `/orders/{orderNumber}/invoice` | `orders.read` | Invoice PDF / `?format=json` for **Invoice** |
 | POST | `/orders/{orderNumber}/invoice` 🔁🧾 | `orders.write` | Issue invoice (normally automatic at `packed`; manual only if missing). Immutable; corrections via credit note (out of v1) |

@@ -115,7 +115,7 @@ def test_full_lifecycle_tracking_emails_and_stock_deduction(client, admin, db):
     for status in ("in_transit", "out_for_delivery", "in_transit", "out_for_delivery"):  # late and repeated scans
         assert scan(client, admin, number, sid, status, location="Hub").status_code == 200
     t = client.get(f"{API}/me/orders/{number}/tracking", headers=h).json()["data"]
-    assert t["status"] == "shipped" and t["shipment"]["status"] == "out_for_delivery" and t["shipment"]["awb"] == "D12374820" and t["shipment"]["carrier"] == "dtdc"
+    assert t["status"] == "shipped" and t["shipment"]["status"] == "out_for_delivery" and t["shipment"]["awb"] == "D12374820" and t["shipment"]["carrier"] == "courier"
     assert t["shipment"]["trackingUrl"].startswith("https://") and len(t["shipment"]["events"]) == 5
 
     assert scan(client, admin, number, sid, "delivered").status_code == 200
@@ -310,7 +310,7 @@ def test_admin_search_and_filters(client, admin):
     find = lambda **params: [o["orderNumber"] for o in client.get(f"{API}/admin/orders", params=params, headers=admin).json()["data"]]
     for q in (number, email, "SRCH-9001"):
         assert find(q=q) == [number]
-    assert number in find(q="Test User") and number in find(status="shipped,delivered", carrier="DTDC", paymentStatus="paid")
+    assert number in find(q="Test User") and number in find(status="shipped,delivered", carrier="Courier", paymentStatus="paid")
     assert number not in find(status="placed") and number not in find(b2b=True)
     mine = client.get(f"{API}/admin/orders", params={"q": email}, headers=admin).json()
     assert find(customerId=mine["data"][0]["customer"]["id"]) == [number] and mine["meta"]["pagination"]["total"] == 1

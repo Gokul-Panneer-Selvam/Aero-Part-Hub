@@ -24,9 +24,9 @@ export default function OfferBroadcast() {
   };
   return (
     <AdminScroll>
-      <AdminHeading title="Offer broadcast" subtitle="Send an offer to customers by email, WhatsApp or push notification." />
+      <AdminHeading title="Offer broadcast" subtitle="Send an offer to customers by email or push notification." />
       <AdminCard title="Compose">
-        <Field label="Channel"><Chips options={[{ value: "email", label: "Email" }, { value: "whatsapp", label: "WhatsApp" }, { value: "push", label: "Push" }]} value={channel} onChange={(v) => setChannel(v as BroadcastChannel)} /></Field>
+        <Field label="Channel"><Chips options={[{ value: "email", label: "Email" }, { value: "push", label: "Push" }]} value={channel} onChange={(v) => setChannel(v as BroadcastChannel)} /></Field>
         <Field label="Audience"><Chips options={AUDIENCES.map((a) => ({ value: a, label: a }))} value={audience} onChange={setAudience} /></Field>
         <Field label="Subject"><AdminInput value={subject} onChangeText={setSubject} placeholder="This week’s battery deals" /></Field>
         <Field label="Message"><AdminInput multiline value={message} onChangeText={setMessage} placeholder="Write the offer…" /></Field>

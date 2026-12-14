@@ -1,7 +1,7 @@
 # AeroPartHub backend (FastAPI)
 
 REST API for the AeroPartHub storefront and admin console. Built module by module following the FRD
-(modules M01–M16). **Implemented so far: M01 Homepage, M02 Product Catalogue & Search, M03 User Management & Roles, M04 Cart & Checkout, M05 Order Management, M06 Payments, M07 Shipping & Delivery, M08 Support Chatbot, M09 Admin Dashboard & Analytics, M10 Notifications & Messaging, M11 B2B / Business Buyers, M12 Compliance & Legal, M13 Mobile Applications (server side only)** (see the module notes for what is still open: the DTDC adapter is not written, and the assistant is rule-based rather than an AI model, WhatsApp has no adapter, and GST-portal lookup has no adapter).
+(modules M01–M16). **Implemented so far: M01 Homepage, M02 Product Catalogue & Search, M03 User Management & Roles, M04 Cart & Checkout, M05 Order Management, M06 Payments, M07 Shipping & Delivery, M08 Support Chatbot, M09 Admin Dashboard & Analytics, M10 Notifications & Messaging, M11 B2B / Business Buyers, M12 Compliance & Legal, M13 Mobile Applications (server side only)** (see the module notes for what is still open: no live courier adapter is written, the assistant is rule-based rather than an AI model, and GST-portal lookup has no adapter).
 
 | | |
 |---|---|
@@ -88,7 +88,7 @@ Modules: `auth` `user` `staff` `catalogue` `storefront` `checkout` (cart, coupon
 
 Patterns in use (see [class design](docs/design/class-diagram.md)): Singleton (`Database`, `AppConfig`), Unit of Work with
 after-commit hooks, Factory + Adapter (`EmailChannelFactory`, `SocialProviderFactory`), State (staff lifecycle), Strategy-ready
-services, transactional audit and an email outbox. The DTDC adapter needs DTDC's API documentation and credentials (see the M07 notes).
+services, transactional audit and an email outbox. A live courier adapter needs the courier's API documentation and credentials (see the M07 notes).
 
 ## Endpoints
 

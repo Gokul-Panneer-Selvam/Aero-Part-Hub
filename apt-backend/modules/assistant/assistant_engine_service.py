@@ -25,7 +25,7 @@ BUDGET = re.compile(r"(?:under|below|less than|within|upto|up to|budget(?: of| i
 STAFF_TOPICS: list[tuple[str, re.Pattern[str]]] = [
     ("payment", re.compile(r"\b(payment|paid|refund|charged|transaction|money back)\b")),
     ("replacement", re.compile(r"\b(replace|replacement|damaged|faulty|defective|broken|not working|wrong item|return)\b")),
-    ("shipping", re.compile(r"\b(courier|dtdc|not delivered|late delivery|delayed|awb)\b")),
+    ("shipping", re.compile(r"\b(courier|not delivered|late delivery|delayed|awb)\b")),
     ("order_help", re.compile(r"\b(where is my order|track(?:ing)? (?:my )?order|order status|my order|cancel (?:my )?order|invoice)\b")),
     ("account", re.compile(r"\b(password|log ?in|sign ?in|account|otp)\b")),
     ("other", re.compile(r"\b(human|agent|representative|support team|talk to|speak to|call me|complaint)\b")),

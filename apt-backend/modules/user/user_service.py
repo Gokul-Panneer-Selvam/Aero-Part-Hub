@@ -55,8 +55,6 @@ class AccountService:
                     if not phone:
                         raise InvalidPhone(details=[{"field": label, "code": "INVALID", "message": "10-digit mobile number, optionally with +91."}])
                     setattr(c, field, phone)
-        if data.get("notification_channel"):
-            c.notification_channel = data["notification_channel"]
         c.version += 1
         return UpdateMeOut.of(customer_view(c))
 

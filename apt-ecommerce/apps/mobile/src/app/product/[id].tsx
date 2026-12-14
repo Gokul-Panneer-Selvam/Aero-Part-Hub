@@ -120,7 +120,7 @@ export default function ProductScreen() {
             <Button label="Check" onPress={() => { if (pin.length === 6) setPinEditing(false); showToast(pin.length === 6 ? "Great news — delivery is available." : "Enter a valid 6-digit pincode."); }} style={{ paddingVertical: 10 }} />
           </View>
         ) : <Text style={{ fontSize: 13, color: colors.ink }}><Feather name="map-pin" size={12} /> Arjun Mehta · Bengaluru, Karnataka <Text style={{ fontWeight: "700" }}>{pin || "560038"}</Text></Text>}
-        <View><Text style={{ fontWeight: "700", color: colors.ink, fontSize: 13 }}>Estimated delivery</Text><Text style={{ fontSize: 12, color: colors.muted }}>3–6 business days · DTDC standard</Text></View>
+        <View><Text style={{ fontWeight: "700", color: colors.ink, fontSize: 13 }}>Estimated delivery</Text><Text style={{ fontSize: 12, color: colors.muted }}>3–6 business days · Standard delivery</Text></View>
       </Card>
 
       <View style={styles.strip}>
@@ -159,7 +159,7 @@ export default function ProductScreen() {
         )}
         {tab === "shipping" && (
           <View style={{ gap: 10 }}>
-            {([["truck", "Delivery", "Standard DTDC shipping across serviceable Indian pincodes. Delivery timing is confirmed after checking your location."], ["rotate-ccw", "Replacement support", "If an item arrives damaged or has a covered issue, contact support for guidance on the replacement process."], ["shield", "Warranty & care", "Manufacturer coverage and care guidance vary by product. Check the package documentation or contact our support team."]] as const).map(([icon, t, b]) => (
+            {([["truck", "Delivery", "Standard shipping across serviceable Indian pincodes. Delivery timing is confirmed after checking your location."], ["rotate-ccw", "Replacement support", "If an item arrives damaged or has a covered issue, contact support for guidance on the replacement process."], ["shield", "Warranty & care", "Manufacturer coverage and care guidance vary by product. Check the package documentation or contact our support team."]] as const).map(([icon, t, b]) => (
               <Card key={t} style={{ gap: 6 }}><Feather name={icon} size={20} color={colors.violet} /><Text style={styles.h3}>{t}</Text><Text style={styles.body}>{b}</Text></Card>
             ))}
           </View>

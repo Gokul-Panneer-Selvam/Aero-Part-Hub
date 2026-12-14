@@ -1,6 +1,6 @@
 """Notification outbox: rows are written in the business transaction and delivered after commit (never inside it).
 
-Channels are email, push (Expo) and WhatsApp. A failed delivery is retried with backoff (1 min, 5 min, 30 min, 2 h, 6 h) and then
+Channels are email and push (Expo). A failed delivery is retried with backoff (1 min, 5 min, 30 min, 2 h, 6 h) and then
 parked as `failed` for staff to see and retry. Promotional rows re-check consent and suppression at the moment of sending, so a
 customer who opts out while a message is queued is not sent it.
 """
@@ -18,7 +18,7 @@ from schemas.auth_schema import Notification
 from modules.notification.notification_repo import NotificationRepo
 from clients.email_client import EmailChannelFactory, OutboundEmail
 from modules.notification.notification_consent_service import ConsentService, one_click_url, unsubscribe_url
-from clients.push_client import PushChannelFactory, PushMessage, WhatsAppChannelFactory, WhatsAppMessage
+from clients.push_client import PushChannelFactory, PushMessage
 from modules.notification.notification_template_util import MARKETING, SENSITIVE, render
 
 log = logging.getLogger("aeroparthub.notifications")
@@ -68,12 +68,6 @@ class NotificationService:
         return self._add(template="push_message", channel="push", recipient=f"{owner_type}:{owner_id}", params={"title": title, "body": body, "url": url or "", "deepLink": deep_link or ""}, category=category,
                          customer_id=owner_id if owner_type == "customer" else None, broadcast_id=broadcast_id)
 
-    def enqueue_whatsapp(self, customer_id: str, phone: str, template: str, params: list[str], link: str, *, broadcast_id: str | None = None) -> str | None:
-        if not self.consent.allowed(customer_id, "whatsapp"):
-            return None
-        return self._add(template="whatsapp_message", channel="whatsapp", recipient=phone, params={"template": template, "values": params, "link": link}, category="marketing",
-                         customer_id=customer_id, broadcast_id=broadcast_id)
-
 
 def _deliver(session: Session, n: Notification) -> str:
     """Send one row. Returns "sent" or "skipped" (nothing to send to, or the customer opted out); raises when the provider fails."""
@@ -110,12 +104,6 @@ def _deliver(session: Session, n: Notification) -> str:
             n.last_error = "devices_gone"
             return "skipped"
         raise RuntimeError("; ".join(sorted({r.error or "rejected" for r in results})))
-    if n.channel == "whatsapp":
-        if n.customer_id and not consent.allowed(n.customer_id, "whatsapp"):
-            n.last_error = "opted_out"
-            return "skipped"
-        n.provider_message_id = WhatsAppChannelFactory.create().send(n.recipient, WhatsAppMessage(n.params["template"], n.params["values"], n.params.get("link", "")))
-        return "sent"
     raise RuntimeError(f"Unknown channel {n.channel}")
 
 

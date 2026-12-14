@@ -130,12 +130,12 @@ def test_resolving_needs_a_note_records_who_and_tells_the_customer_once(client, 
     r = client.post(f"{API}/admin/tickets/{ref}/resolve", json={"resolutionNote": " "}, headers=s)
     assert r.status_code == 422 and r.json()["error"]["code"] == "NOTE_REQUIRED"
     assert client.post(f"{API}/admin/tickets/{ref}/resolve", json={}, headers=s).status_code == 422
-    r = client.post(f"{API}/admin/tickets/{ref}/resolve", json={"resolutionNote": "Checked with DTDC; parcel is on its way."}, headers=s)
+    r = client.post(f"{API}/admin/tickets/{ref}/resolve", json={"resolutionNote": "Checked with the courier; parcel is on its way."}, headers=s)
     assert r.status_code == 200 and r.json()["data"]["status"] == "resolved"
     res = r.json()["data"]["resolution"]
     assert res["resolvedBy"]["name"] == "Rohan Iyer" and res["resolvedBy"]["id"].startswith("stf_") and res["resolvedAt"] and res["note"].startswith("Checked")
     assert client.post(f"{API}/admin/tickets/{ref}/resolve", json={"resolutionNote": "again"}, headers=s).status_code == 200  # harmless repeat
-    assert len(mails(email, "ticket_resolved")) == 1 and "Checked with DTDC" not in mails(email, "ticket_resolved")[0].text
+    assert len(mails(email, "ticket_resolved")) == 1 and "Checked with the courier" not in mails(email, "ticket_resolved")[0].text
     assert client.get(f"{API}/me/tickets/{ref}", headers=h).json()["data"]["status"] == "resolved" and "Checked" not in client.get(f"{API}/me/tickets/{ref}", headers=h).text
     db.rollback()
     row = db.execute(text("SELECT resolved_by, resolved_by_name, resolved_at IS NOT NULL FROM support_tickets WHERE reference = :r"), {"r": ref}).one()

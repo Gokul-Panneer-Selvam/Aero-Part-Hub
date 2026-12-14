@@ -137,7 +137,7 @@ REVIEW_BODIES = {
     3: ["Does the job, though I expected slightly better finish.", "Works fine but the documentation could be clearer."],
 }
 BENEFITS = [
-    {"icon": "truck", "title": "Fast Dispatch", "text": "Orders ship through DTDC with tracking shared at dispatch."},
+    {"icon": "truck", "title": "Fast Dispatch", "text": "Orders ship with tracking shared at dispatch."},
     {"icon": "shield", "title": "Secure Payments", "text": "UPI, cards and netbanking via Razorpay."},
     {"icon": "refresh", "title": "Replacement Support", "text": "Eligible items can be reviewed for replacement within the window."},
     {"icon": "headset", "title": "Product Guidance", "text": "Ask our assistant or support team for help choosing parts."},

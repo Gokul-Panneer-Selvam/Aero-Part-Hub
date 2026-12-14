@@ -16,7 +16,7 @@ from test_quotes_abandoned import flag_one
 
 from config import AppConfig
 from clients.email_client import MemoryEmailChannel
-from clients.push_client import MemoryPushChannel, MemoryWhatsAppChannel, PushChannelFactory
+from clients.push_client import MemoryPushChannel, PushChannelFactory
 
 SECRET = "receipt-secret"
 
@@ -25,14 +25,11 @@ SECRET = "receipt-secret"
 def channels(monkeypatch):
     cfg = AppConfig.get()
     monkeypatch.setattr(cfg, "push_provider", "memory")
-    monkeypatch.setattr(cfg, "whatsapp_provider", "none")
     monkeypatch.setattr(cfg, "notification_webhook_secret", SECRET)
     PushChannelFactory.reset()
     MemoryPushChannel.reset()
-    MemoryWhatsAppChannel.reset()
     yield
     MemoryPushChannel.reset()
-    MemoryWhatsAppChannel.reset()
 
 
 def shopper(client, name="Test User"):
@@ -105,7 +102,7 @@ def test_shipping_emails_cover_every_milestone_once(client, admin):
 
 def test_order_and_account_messages_ignore_promotional_opt_outs(client, admin):
     email, h, order, _ = new_order(client, admin)
-    prefs(client, h, marketingEmail=False, marketingPush=False, marketingWhatsapp=False)
+    prefs(client, h, marketingEmail=False, marketingPush=False)
     pay(order["orderNumber"])
     assert len(mails(email, "order_confirmed")) == 1
 
@@ -155,9 +152,9 @@ def test_low_stock_alert_reaches_staff_phones_as_well_as_email(client, admin, db
 def test_preferences_follow_the_default_and_every_change_is_recorded(client, admin, monkeypatch):
     email, h = shopper(client)
     p = client.get(f"{API}/me/notification-preferences", headers=h).json()["data"]
-    assert p["marketing"] == {"email": True, "push": True, "whatsapp": True} and p["availableChannels"] == {"email": True, "push": True, "whatsapp": False} and p["history"] == []
+    assert p["marketing"] == {"email": True, "push": True} and p["availableChannels"] == {"email": True, "push": True} and p["history"] == []
     after = prefs(client, h, marketingEmail=False, marketingPush=False)
-    assert after["marketing"] == {"email": False, "push": False, "whatsapp": True}
+    assert after["marketing"] == {"email": False, "push": False}
     assert {(e["channel"], e["granted"], e["source"]) for e in after["history"]} == {("email", False, "profile"), ("push", False, "profile")}
     again = prefs(client, h, marketingEmail=False)
     assert len(again["history"]) == 2  # saving the same choice records nothing
@@ -167,7 +164,7 @@ def test_preferences_follow_the_default_and_every_change_is_recorded(client, adm
     assert client.get(f"{API}/me/notification-preferences").status_code == 401
     monkeypatch.setattr(AppConfig.get(), "marketing_default_opt_in", False)
     _, fresh = shopper(client)
-    assert client.get(f"{API}/me/notification-preferences", headers=fresh).json()["data"]["marketing"] == {"email": False, "push": False, "whatsapp": False}  # opt-in-first setting
+    assert client.get(f"{API}/me/notification-preferences", headers=fresh).json()["data"]["marketing"] == {"email": False, "push": False}  # opt-in-first setting
 
 
 def test_push_devices(client, admin):
@@ -207,7 +204,7 @@ def test_unsubscribe_links_need_a_post_and_are_signed(client, admin, db):
     r = client.post(f"{API}/notifications/unsubscribe", json={"token": tok})
     assert r.status_code == 200 and r.json()["data"] == {"channel": "email", "optedOut": True}
     p = client.get(f"{API}/me/notification-preferences", headers=h).json()["data"]
-    assert p["marketing"] == {"email": False, "push": True, "whatsapp": True} and p["history"][0]["source"] == "unsubscribe_link"
+    assert p["marketing"] == {"email": False, "push": True} and p["history"][0]["source"] == "unsubscribe_link"
     assert client.post(f"{API}/notifications/unsubscribe", json={"token": tok}).status_code == 200  # repeating it is fine
     email2, h2 = shopper(client)
     one = client.post(f"{API}/notifications/unsubscribe/one-click", params={"token": unsubscribe_token(cid(db, email2), "push")}, content=b"List-Unsubscribe=One-Click", headers={"Content-Type": "application/x-www-form-urlencoded"})
@@ -231,15 +228,14 @@ def test_preview_shows_each_channel_and_who_is_left_out(client, admin, db):
     audience(client, [h1, h2, h3], p["id"])
     device(client, h1)
     prefs(client, h2, marketingEmail=False)
-    r = client.post(f"{API}/admin/broadcasts/preview", json=body(p["id"], ("email", "push", "whatsapp"), details=["10% off all batteries"], validUntil="31 Dec 2026"), headers=admin)
+    r = client.post(f"{API}/admin/broadcasts/preview", json=body(p["id"], ("email", "push"), details=["10% off all batteries"], validUntil="31 Dec 2026"), headers=admin)
     assert r.status_code == 200, r.text
     v = r.json()["data"]
     assert v["audienceCustomers"] == 3 and v["audienceSize"] == 2  # customers 1 and 3 get the email; only 1 has a phone for push
     assert v["channels"]["email"] == {"recipients": 2, "optedOut": 1, "suppressed": 0, "noDestination": 0} and v["channels"]["push"]["recipients"] == 1 and v["channels"]["push"]["noDestination"] == 2
-    assert "whatsapp" not in v["channels"] and {"code": "CHANNEL_NOT_CONFIGURED", "channel": "whatsapp"} in v["warnings"] and v["availableChannels"]["whatsapp"] is False
     email = v["previews"]["email"]
     assert email["subject"] == "Weekend sale" and "Big savings" in email["text"] and "10% off all batteries" in email["text"] and "Valid until: 31 Dec 2026" in email["text"] and "<a href=" in email["html"] and "Unsubscribe" in email["html"]
-    assert v["previews"]["push"]["title"] == "Weekend sale" and v["previews"]["push"]["url"].startswith("http") and v["previews"]["whatsapp"]["template"] == "offer_announcement"
+    assert v["previews"]["push"]["title"] == "Weekend sale" and v["previews"]["push"]["url"].startswith("http")
     assert db.execute(text("SELECT count(*) FROM broadcasts")).scalar_one() == 0  # a preview sends and stores nothing
 
 
@@ -300,25 +296,15 @@ def test_links_must_stay_on_the_storefront(client, admin):
     assert client.post(f"{API}/admin/broadcasts/preview", json=body(p["id"], ctaUrl=AppConfig.get().store_base_url + "/sale"), headers=admin).status_code == 200
 
 
-def test_whatsapp_needs_a_configured_provider(client, admin, db, monkeypatch):
+def test_a_channel_that_is_switched_off_is_refused(client, admin, monkeypatch):
     p = make_product(client, admin)
     e, h = shopper(client)
     wishlist(client, h, p["id"])
-    r = client.post(f"{API}/admin/broadcasts", json=body(p["id"], ("whatsapp",)), headers=admin)
+    monkeypatch.setattr(AppConfig.get(), "push_provider", "none")
+    PushChannelFactory.reset()
+    r = client.post(f"{API}/admin/broadcasts", json=body(p["id"], ("push",)), headers=admin)
     assert r.status_code == 422 and r.json()["error"]["code"] == "CHANNEL_NOT_CONFIGURED"
-    monkeypatch.setattr(AppConfig.get(), "whatsapp_provider", "memory")
-    nophone = broadcast(client, admin, p["id"], ("email",))
-    assert nophone["audienceSize"] == 1
-    r = client.post(f"{API}/admin/broadcasts", json=body(p["id"], ("whatsapp",)), headers=admin)
-    assert r.status_code == 422 and r.json()["error"]["code"] == "EMPTY_AUDIENCE"  # no customer has a phone number yet
-    db.execute(text("UPDATE customers SET phone = '+919876500001' WHERE email = :e"), {"e": e})
-    db.commit()
-    out = broadcast(client, admin, p["id"], ("whatsapp",), details=["Flat 10% off"])
-    phone, message = MemoryWhatsAppChannel.sent[-1]
-    assert phone == "+919876500001" and message.template == "offer_announcement" and message.params[0] == "Weekend sale" and "Flat 10% off" in message.params[1] and message.link.startswith("http")
-    assert client.get(f"{API}/admin/broadcasts/{out['id']}", headers=admin).json()["data"]["metrics"]["byChannel"]["whatsapp"]["sent"] == 1
-    prefs(client, h, marketingWhatsapp=False)
-    assert client.post(f"{API}/admin/broadcasts", json=body(p["id"], ("whatsapp",)), headers=admin).json()["error"]["code"] == "EMPTY_AUDIENCE"
+    assert client.post(f"{API}/admin/broadcasts", json=body(p["id"], ("whatsapp",)), headers=admin).status_code == 422  # no such channel
 
 
 def test_idempotency_and_empty_or_oversized_audiences(client, admin, monkeypatch):
@@ -599,7 +585,7 @@ def test_old_notifications_are_purged(client, db):
 
 
 def test_provider_factories(monkeypatch):
-    from clients.push_client import NoPushChannel, PushChannelFactory, WhatsAppChannelFactory
+    from clients.push_client import NoPushChannel, PushChannelFactory
 
     cfg = AppConfig.get()
     PushChannelFactory.reset()
@@ -610,18 +596,12 @@ def test_provider_factories(monkeypatch):
     monkeypatch.setattr(cfg, "push_provider", "pigeon")
     with pytest.raises(RuntimeError, match="Unknown PUSH_PROVIDER"):
         PushChannelFactory.create()
-    monkeypatch.setattr(cfg, "whatsapp_provider", "carrier-pigeon")
-    with pytest.raises(RuntimeError, match="Unknown WHATSAPP_PROVIDER"):
-        WhatsAppChannelFactory.create()
     monkeypatch.setattr(cfg, "app_env", "production")
     for provider, factory in (("console", PushChannelFactory), ("memory", PushChannelFactory)):
         monkeypatch.setattr(cfg, "push_provider", provider)
         PushChannelFactory.reset()
         with pytest.raises(RuntimeError, match="not allowed in production"):
             factory.create()
-    monkeypatch.setattr(cfg, "whatsapp_provider", "memory")
-    with pytest.raises(RuntimeError, match="not allowed in production"):
-        WhatsAppChannelFactory.create()
     monkeypatch.setattr(cfg, "push_provider", "none")
     PushChannelFactory.reset()
     assert PushChannelFactory.create().configured is False  # push switched off is fine in production

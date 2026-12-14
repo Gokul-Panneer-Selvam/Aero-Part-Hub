@@ -7,7 +7,7 @@ Object design for the AeroPartHub backend, written in TypeScript terms but frame
 | Principle | How it shows up |
 |---|---|
 | **Layering** | `Controller → Service → Repository → Database`. Controllers parse/validate HTTP only; services own business rules and transactions; repositories own SQL; nothing skips a layer |
-| **Dependency inversion** | Services depend on interfaces (`PaymentGateway`, `ShippingCarrier`, `NotificationChannel`, `Repository`), never on Razorpay/DTDC/SES SDKs. Concrete classes are wired in one place (the composition root / DI container) |
+| **Dependency inversion** | Services depend on interfaces (`PaymentGateway`, `ShippingCarrier`, `NotificationChannel`, `Repository`), never on Razorpay/courier/SES SDKs. Concrete classes are wired in one place (the composition root / DI container) |
 | **Open/closed** | Adding Stripe, a new courier, SMS, or a new GST rule means adding a class and registering it, not editing services |
 | **Single responsibility** | One reason to change per class: e.g. `OrderStateMachine` only decides transitions; `InventoryService` only mutates stock; `InvoiceBuilder` only builds invoices |
 | **Liskov / interface segregation** | Small interfaces (`PaymentGateway` has 5 methods); every implementation, including mocks, is substitutable in tests and in `mock` mode |
@@ -21,7 +21,7 @@ Object design for the AeroPartHub backend, written in TypeScript terms but frame
 |---|---|---|
 | **Singleton** | `Database` (connection pool), `AppConfig`, `Logger` | Exactly one pool per process; shared, lazily created, closed on shutdown |
 | **Factory** (+ registry) | `PaymentGatewayFactory`, `NotificationChannelFactory`, `ShippingCarrierFactory`, `StorageProviderFactory` | Choose provider by config/channel at runtime; keep SDKs out of business code |
-| **Adapter** | `RazorpayGateway`, `DtdcCarrier`, `EmailChannel`, `WhatsAppChannel`, `S3Storage` | Wrap vendor APIs behind our interfaces and map vendor errors to ours |
+| **Adapter** | `RazorpayGateway`, `ApiCarrier`, `EmailChannel`, `PushChannel`, `S3Storage` | Wrap vendor APIs behind our interfaces and map vendor errors to ours |
 | **Strategy** | `TaxStrategy` (intra/inter-state), `DiscountStrategy`, `ChannelSelector`, `PermissionPolicy` | Swap algorithms without conditionals |
 | **State** | `OrderState` subclasses + `OrderStateMachine`, replacement/payment/shipment machines | Legal transitions live with the state, illegal ones throw `409` |
 | **Template Method** | `AbstractWebhookHandler` (verify → dedupe → parse → process) | Common security/idempotency pipeline, provider-specific steps |
@@ -309,7 +309,7 @@ Factory behaviour
 
 ---
 
-## 5. Factory — messaging (email / WhatsApp / SMS)
+## 5. Factory — messaging (email / SMS)
 
 Notifications are channel-agnostic: callers say *what* to send (a template + params) and the preference; the factory yields the right `NotificationChannel`, and each channel hides its provider.
 
@@ -325,12 +325,6 @@ classDiagram
     class EmailChannel {
         -provider EmailProvider
         -from string
-        +send(message) SendResult
-        +parseReceipt(rawBody, headers) DeliveryReceipt
-    }
-    class WhatsAppChannel {
-        -client WhatsAppClient
-        -templates TemplateRegistry
         +send(message) SendResult
         +parseReceipt(rawBody, headers) DeliveryReceipt
     }
@@ -375,7 +369,6 @@ classDiagram
     }
 
     NotificationChannel <|.. EmailChannel
-    NotificationChannel <|.. WhatsAppChannel
     NotificationChannel <|.. SmsChannel
     NotificationChannel <|.. ConsoleChannel
     NotificationChannelFactory ..> NotificationChannel : creates
@@ -389,7 +382,7 @@ classDiagram
 ```
 
 Behaviour
-- **Selection (Strategy)**: `PreferenceChannelSelector` returns the customer's preferred channel (`whatsapp`/`email`); `TransactionalFallbackSelector` appends the other channel as fallback for transactional templates (OTP, order, shipping) when the first send fails. Marketing templates never fall back and require consent.
+- **Selection (Strategy)**: `PreferenceChannelSelector` returns the customer's channels; `TransactionalFallbackSelector` appends another channel as fallback for transactional templates (OTP, order, shipping) when the first send fails. Marketing templates never fall back and require consent.
 - **Idempotent sends**: a notification row (`status=queued`) is written in the business transaction; a worker sends via the channel and updates provider id/status. Retries are safe because the worker claims rows.
 - **Receipts**: `POST /webhooks/notifications/{provider}` → `NotificationService.applyReceipt` updates `delivered/opened/clicked/bounced`; hard bounces call `ConsentService` to suppress the address.
 - `ConsoleChannel` logs messages in dev/mock.
@@ -411,8 +404,8 @@ classDiagram
         +cancelShipment(awb) void
         +parseWebhook(rawBody, headers) TrackingUpdate
     }
-    class DtdcCarrier {
-        -http DtdcHttpClient
+    class ApiCarrier {
+        -http CarrierHttpClient
         -apiKey string
         -customerCode string
         +createShipment(req) CarrierShipment
@@ -458,7 +451,7 @@ classDiagram
         +toOrderEffect(status) OrderTransition
     }
 
-    ShippingCarrier <|.. DtdcCarrier
+    ShippingCarrier <|.. ApiCarrier
     ShippingCarrier <|.. ManualCarrier
     ShippingCarrier <|.. MockCarrier
     ShippingCarrierFactory ..> ShippingCarrier : creates
@@ -469,7 +462,7 @@ classDiagram
 ```
 
 Behaviour
-- `forOrder` picks the carrier (v1: always DTDC; the seam exists for per-pincode/weight rules or a second courier).
+- `forOrder` picks the carrier (v1: one courier; the seam exists for per-pincode/weight rules or a second courier).
 - `ManualCarrier` supports the documented **carrier-outage fallback** (staff enters an AWB and marks delivered/RTO with a note).
 - `applyTrackingUpdate` dedupes on `(awb, status, carrier_at)`, appends a `shipment_event`, and, via `TrackingStatusMapper`, asks `OrderService` to move `shipped → delivered` (state machine decides legality).
 - The same interface serves **replacement shipments** (no payment, no invoice).
@@ -787,7 +780,7 @@ classDiagram
         #verify(req) void
         #process(event) void
     }
-    class DtdcWebhookHandler {
+    class CourierWebhookHandler {
         -carrier ShippingCarrier
         -shipping ShippingService
         #verify(req) void
@@ -822,7 +815,7 @@ classDiagram
     OutboxEventBus o-- EventHandler : notifies
     OutboxEventBus ..> DomainEvent
     AbstractWebhookHandler <|-- RazorpayWebhookHandler
-    AbstractWebhookHandler <|-- DtdcWebhookHandler
+    AbstractWebhookHandler <|-- CourierWebhookHandler
     AbstractWebhookHandler <|-- NotificationWebhookHandler
     AbstractWebhookHandler --> WebhookInboxRepository
     WebhookController --> WebhookHandlerFactory
@@ -1089,7 +1082,7 @@ sequenceDiagram
     BUS->>NS: handler sends confirmation (channel factory)
 ```
 
-Key points: the order and stock reservation commit atomically; the gateway call happens **after** commit (a failure there leaves a `placed/pending` order that the retry endpoint or timeout sweeper resolves); payment truth arrives only through the signed webhook; side effects (email/WhatsApp, invoice) are event handlers, not inline calls.
+Key points: the order and stock reservation commit atomically; the gateway call happens **after** commit (a failure there leaves a `placed/pending` order that the retry endpoint or timeout sweeper resolves); payment truth arrives only through the signed webhook; side effects (email, invoice) are event handlers, not inline calls.
 
 ---
 
@@ -1106,8 +1099,8 @@ src/
     events/                  OutboxEventBus, OutboxRepository, handlers/
     http/                    middleware chain, error mapper, Controller base
     payments/                PaymentGateway, RazorpayGateway, MockGateway, PaymentGatewayFactory
-    messaging/               NotificationChannel, Email/WhatsApp/Sms, NotificationChannelFactory
-    shipping/                ShippingCarrier, DtdcCarrier, ManualCarrier, ShippingCarrierFactory
+    messaging/               NotificationChannel, Email/Sms, NotificationChannelFactory
+    shipping/                ShippingCarrier, ApiCarrier, ManualCarrier, ShippingCarrierFactory
     storage/                 StorageProvider, S3Storage, StorageProviderFactory
   modules/
     auth/ catalogue/ inventory/ cart/ checkout/ orders/ payments/ shipping/
@@ -1126,8 +1119,8 @@ Dependency rule: `modules/*` may depend on `infra/*` **interfaces**, never on co
 |---|---|---|
 | `Database` | Postgres pool | Test container; transaction-per-test rollback |
 | `PaymentGateway` | `RazorpayGateway` | `MockGateway` (`simulateCapture`) |
-| `ShippingCarrier` | `DtdcCarrier` | `MockCarrier` (`advance`) |
-| `NotificationChannel` | Email/WhatsApp providers | `ConsoleChannel` / in-memory outbox |
+| `ShippingCarrier` | `ApiCarrier` | `MockCarrier` (`advance`) |
+| `NotificationChannel` | Email providers | `ConsoleChannel` / in-memory outbox |
 | `StorageProvider` | `S3Storage` | `LocalDiskStorage` |
 | `Clock` (injected) | system time | fixed clock (OTP expiry, deal windows, payment timeout) |
 | `IdGenerator` (injected) | ULID | deterministic sequence |

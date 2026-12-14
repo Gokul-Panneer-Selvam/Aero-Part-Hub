@@ -59,7 +59,7 @@ export default function Cart() {
           <Card style={{ gap: 10 }}>
             <Text style={styles.h2}>Order summary</Text>
             <Row label="Subtotal" value={formatMoney(totals.subtotal)} />
-            <Row label="Shipping · DTDC standard" value={totals.shipping ? formatMoney(totals.shipping) : "Free"} />
+            <Row label="Standard shipping" value={totals.shipping ? formatMoney(totals.shipping) : "Free"} />
             <Row label="GST estimate" value={formatMoney(totals.tax)} />
             {couponApplied && <Row label="BUILD10 discount" value={`−${formatMoney(totals.discount)}`} />}
             <View style={styles.coupon}>

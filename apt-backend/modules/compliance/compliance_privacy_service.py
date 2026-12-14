@@ -33,7 +33,7 @@ def export_data(s: Session, customer_id: str) -> dict[str, Any]:
     return {
         "generatedAt": datetime.now(timezone.utc),
         "profile": {"id": c.id, "fullName": c.full_name, "email": c.email, "phone": c.phone, "alternatePhone": c.alternate_phone, "gstin": c.gstin, "accountType": c.account_type,
-                    "notificationChannel": c.notification_channel, "createdAt": c.created_at, "lastLoginAt": c.last_login_at},
+                    "createdAt": c.created_at, "lastLoginAt": c.last_login_at},
         "addresses": [{"recipient": a.recipient, "phone": a.phone, "line1": a.line1, "line2": a.line2, "city": a.city, "state": a.state, "postalCode": a.postal_code, "type": a.type, "isDefault": a.is_default} for a in repo.addresses_of(customer_id)],
         "orders": [{"orderNumber": o.order_number, "status": o.status, "paymentStatus": o.payment_status, "totalPaise": o.total_paise, "gstin": o.gstin, "createdAt": o.placed_at, "shippingAddress": o.shipping_address} for o in repo.orders_of(customer_id)],
         "quotes": [{"reference": q.reference, "company": q.company, "contactName": q.contact_name, "phone": q.phone, "email": q.email, "gstin": q.gstin, "productName": q.product_name, "quantity": q.quantity,
@@ -42,7 +42,7 @@ def export_data(s: Session, customer_id: str) -> dict[str, Any]:
         "chatMessages": [{"role": m.role, "text": m.text, "createdAt": m.created_at} for m in repo.chat_messages_of(customer_id)],
         "wishlistProductIds": repo.wishlist_product_ids(customer_id),
         "reviews": [{"productId": r.product_id, "rating": r.rating, "title": r.title, "body": r.body, "status": r.status, "createdAt": r.created_at} for r in repo.reviews_of(customer_id)],
-        "notificationPreferences": {"marketingEmail": prefs.marketing_email, "marketingPush": prefs.marketing_push, "marketingWhatsapp": prefs.marketing_whatsapp} if prefs else None,
+        "notificationPreferences": {"marketingEmail": prefs.marketing_email, "marketingPush": prefs.marketing_push} if prefs else None,
         "consentHistory": [{"channel": e.channel, "granted": e.granted, "source": e.source, "at": e.at} for e in repo.consent_events_of(customer_id)],
         "pushDevices": [{"platform": d.platform, "active": d.active, "createdAt": d.created_at} for d in repo.push_devices_of(customer_id)],
         "note": "Order, invoice and payment records are kept for as long as the law requires, even after an erasure request.",

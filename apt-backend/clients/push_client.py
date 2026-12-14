@@ -1,8 +1,7 @@
-"""Push notifications (Expo) and WhatsApp behind channel interfaces (Factory + Adapter), like email.
+"""Push notifications (Expo) behind a channel interface (Factory + Adapter), like email.
 
-Push goes to the customer's or staff member's registered devices through Expo's push service. WhatsApp has no real adapter yet: it
-needs a WhatsApp Business account, approved message templates and API access, so its provider is `none` and the channel is reported
-as not configured. `memory` and `console` providers exist for tests and development.
+Push goes to the customer's or staff member's registered devices through Expo's push service. `memory` and `console` providers exist
+for tests and development.
 """
 from __future__ import annotations
 
@@ -136,62 +135,3 @@ class PushChannelFactory:
     def reset(cls) -> None:
         cls._cache.clear()
 
-
-# ───────────── WhatsApp ─────────────
-@dataclass
-class WhatsAppMessage:
-    template: str  # a template approved in the WhatsApp Business account
-    params: list[str]
-    link: str = ""
-
-
-class WhatsAppChannel(Protocol):
-    code: str
-    configured: bool
-
-    def send(self, phone: str, message: WhatsAppMessage) -> str | None: ...
-
-
-class ConsoleWhatsAppChannel:
-    code, configured = "console", True
-
-    def send(self, phone: str, message: WhatsAppMessage) -> str | None:
-        log.info("WHATSAPP to %s template=%s params=%s", phone, message.template, message.params)
-        return "console"
-
-
-class MemoryWhatsAppChannel:
-    code, configured = "memory", True
-    sent: list[tuple[str, WhatsAppMessage]] = []
-    _lock = threading.Lock()
-
-    def send(self, phone: str, message: WhatsAppMessage) -> str | None:
-        with self._lock:
-            MemoryWhatsAppChannel.sent.append((phone, message))
-        return f"wa-{len(MemoryWhatsAppChannel.sent)}"
-
-    @classmethod
-    def reset(cls) -> None:
-        with cls._lock:
-            cls.sent.clear()
-
-
-class NoWhatsAppChannel:
-    code, configured = "none", False
-
-    def send(self, phone: str, message: WhatsAppMessage) -> str | None:
-        raise RuntimeError("WhatsApp is not configured (WHATSAPP_PROVIDER=none).")
-
-
-class WhatsAppChannelFactory:
-    _registry = {"none": lambda: NoWhatsAppChannel(), "console": lambda: ConsoleWhatsAppChannel(), "memory": lambda: MemoryWhatsAppChannel()}
-
-    @classmethod
-    def create(cls) -> WhatsAppChannel:
-        s = AppConfig.get()
-        key = s.whatsapp_provider.lower()
-        if key not in cls._registry:
-            raise RuntimeError(f"Unknown WHATSAPP_PROVIDER '{key}'. Use one of: {', '.join(cls._registry)}.")
-        if key in ("console", "memory") and s.is_production:
-            raise RuntimeError(f"WHATSAPP_PROVIDER '{key}' is not allowed in production.")
-        return cls._registry[key]()

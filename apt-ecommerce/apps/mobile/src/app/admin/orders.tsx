@@ -29,7 +29,7 @@ export default function AdminOrders() {
             <Text style={{ fontWeight: "600", color: colors.ink, fontSize: 13 }}>{o.customer}</Text>
             <Text style={{ fontSize: 11, color: colors.muted }}>{o.customer.includes("LLP") ? "Business Buyer · GST on file" : "Consumer order"} · Placed {o.date}</Text>
             <View style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}><Pill>{o.payment.includes("Razorpay") ? "Paid" : "Payment pending"}</Pill><Text style={{ fontSize: 11, color: colors.muted }}>{o.payment}</Text></View>
-            <Text style={{ fontSize: 11, color: colors.muted }}>DTDC / AWB · {o.track}</Text>
+            <Text style={{ fontSize: 11, color: colors.muted }}>Courier / AWB · {o.track}</Text>
             <Text style={{ fontWeight: "700", color: colors.ink }}>{formatMoney(o.total)}</Text>
           </ListRow>
         ))}

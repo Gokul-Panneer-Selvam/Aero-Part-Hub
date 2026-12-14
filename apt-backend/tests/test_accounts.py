@@ -21,12 +21,12 @@ def pid(client, sku):
 def test_profile_view_and_edit(client):
     e, h = mk(client, "Priya Kulkarni")
     me = client.get(f"{API}/me", headers=h).json()["data"]
-    assert me["fullName"] == "Priya Kulkarni" and me["email"] == e and me["phone"] is None and me["preferences"] == {"notificationChannel": "email"}
+    assert me["fullName"] == "Priya Kulkarni" and me["email"] == e and me["phone"] is None
     assert "passwordHash" not in me and "password_hash" not in me and me["hasPassword"] is True
-    r = client.patch(f"{API}/me", json={"fullName": "  Priya   K  ", "phone": "98765-43210", "alternatePhone": "+91 91234 56780", "notificationChannel": "whatsapp"}, headers=h)
+    r = client.patch(f"{API}/me", json={"fullName": "  Priya   K  ", "phone": "98765-43210", "alternatePhone": "+91 91234 56780"}, headers=h)
     assert r.status_code == 200
     me = r.json()["data"]
-    assert me["fullName"] == "Priya K" and me["phone"] == "+919876543210" and me["alternatePhone"] == "+919123456780" and me["preferences"]["notificationChannel"] == "whatsapp"
+    assert me["fullName"] == "Priya K" and me["phone"] == "+919876543210" and me["alternatePhone"] == "+919123456780"
     assert client.get(f"{API}/me", headers=h).json()["data"]["phone"] == "+919876543210"  # saved immediately
     assert client.patch(f"{API}/me", json={"phone": None}, headers=h).json()["data"]["phone"] is None
     assert client.patch(f"{API}/me", json={"phone": "12345"}, headers=h).json()["error"]["code"] == "INVALID_PHONE"
@@ -34,7 +34,7 @@ def test_profile_view_and_edit(client):
     # sensitive / server-owned fields cannot be edited here
     for field in ({"email": "x@y.com"}, {"accountType": "b2b"}, {"gstin": "27AAPFU0939F1ZV"}, {"passwordHash": "x"}, {"emailVerified": False}):
         assert client.patch(f"{API}/me", json=field, headers=h).status_code == 422
-    assert client.patch(f"{API}/me", json={"notificationChannel": "sms"}, headers=h).status_code == 422
+    assert client.patch(f"{API}/me", json={"notificationChannel": "email"}, headers=h).status_code == 422
 
 
 # ───────────────────────── addresses ─────────────────────────
