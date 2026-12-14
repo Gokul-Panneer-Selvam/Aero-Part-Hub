@@ -1,0 +1,95 @@
+/* Storefront editing, product category imagery, and app badges from Canvas. */
+.za-cart-filter-tools { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 12px 0 5px; }
+.za-cart-filter-tools > .za-filter-input { flex: 1 1 220px; }
+.za-cart-value-filters { display: flex; align-items: end; gap: 7px; flex-wrap: wrap; }
+.za-cart-filter-label { align-self: center; color: #656b7a; font-size: 10px; font-weight: 700; }
+.za-cart-value-filters > label { display: grid; gap: 4px; color: #767b87; font-size: 9px; font-weight: 600; }
+.za-cart-value-filters input { width: 118px; min-height: 36px; padding: 0 9px; border: 1px solid #dde0e8; border-radius: 7px; background: #fff; color: #282d38; font: inherit; font-size: 11px; }
+.za-cart-value-filters input:focus-visible { outline: 3px solid #7d3de133; outline-offset: 2px; border-color: #436ac6; }
+.za-cart-range-dash { align-self: center; margin-bottom: 10px; color: #8c929d; font-size: 10px; }
+.za-cart-filter-tools .za-clear-cart-filters { min-height: 36px; white-space: nowrap; }
+.za-cart-filter-tools .za-clear-cart-filters:disabled { opacity: .45; cursor: not-allowed; }
+.za-cart-filter-summary { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 5px 0 10px; color: #686d79; font-size: 10px; }
+.za-cart-filter-summary b { color: #2f3441; }
+.za-cart-filter-summary small { color: #8a8f9b; font-size: 9px; text-align: right; }
+.za-cart-filter-error { color: #a23c48 !important; }
+.za-sales-filter-card { position: relative; overflow: visible; margin-bottom: 12px; }
+.za-sales-chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 10px; }
+.za-quantity-chart { min-width: 0; overflow: hidden; }
+.za-quantity-chart .za-card-head { min-height: 62px; align-items: flex-start; }
+.za-quantity-chart .za-card-head h2 { margin: 0; color: #2b354c; font: 600 12px "Space Grotesk", sans-serif; letter-spacing: -.01em; }
+.za-quantity-chart .za-card-head small { display: block; margin-top: 4px; color: #808590; font-size: 8px; line-height: 1.4; }
+.za-chart-legend { display: flex; gap: 13px; flex-wrap: wrap; padding: 0 13px 9px; color: #757a86; font-size: 8px; }
+.za-chart-legend span { display: flex; align-items: center; gap: 5px; }
+.za-chart-legend i { width: 8px; height: 8px; border-radius: 2px; }
+.za-legend-stock { background: #a9b5d1; }
+.za-legend-sold { background: #0b63f6; }
+.za-bars-axis { display: flex; justify-content: space-between; margin: 0 47px 5px 37%; color: #9b9fa9; font: 8px "Space Grotesk", sans-serif; }
+.za-quantity-bars { display: grid; gap: 7px; padding: 0 13px 14px; }
+.za-quantity-row { min-width: 0; display: grid; grid-template-columns: minmax(105px, 37%) minmax(32px, 1fr) 48px; align-items: center; gap: 8px; padding: 2px 0; border-radius: 4px; outline-offset: 2px; }
+.za-quantity-row:focus-visible { outline: 2px solid #6f84b6; }
+.za-quantity-label { min-width: 0; display: block; }
+.za-quantity-label b { display: block; overflow: hidden; color: #4e5461; font-size: 8px; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.za-quantity-label small { display: block; overflow: hidden; margin-top: 2px; color: #9297a1; font: 7px "Space Grotesk", sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.za-quantity-track { height: 8px; position: relative; display: flex; overflow: hidden; border-left: 1px solid #b5bac5; border-radius: 0 5px 5px 0; background: repeating-linear-gradient(90deg, #f1f3f6 0, #f1f3f6 calc(25% - 1px), #e4e6ec calc(25% - 1px), #e4e6ec 25%); }
+.za-quantity-track > i { display: block; height: 100%; flex: none; }
+.za-quantity-track.za-grouped-track { height: 21px; flex-direction: column; gap: 3px; border-radius: 0; }
+.za-grouped-track > i { height: 9px; }
+.za-quantity-row[role="button"] { cursor: pointer; }
+.za-chart-row-detail { grid-column: 1 / -1; padding: 7px 9px; border-radius: 5px; background: #f1f4fa; color: #465067; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.za-bar-value, .za-bar-sold { border-radius: 0 5px 5px 0; background: #0b63f6; }
+.za-bar-stock { border-radius: 0 5px 5px 0; background: #a9b5d1; }
+.za-quantity-value { color: #3b4457; text-align: right; font: 600 9px "Space Grotesk", sans-serif; white-space: nowrap; }
+.za-quantity-value small { color: #8b909d; font: 400 8px "DM Sans", sans-serif; }
+.za-chart-empty { min-height: 130px; display: flex; align-items: center; justify-content: center; gap: 8px; color: #888d99; font-size: 9px; }
+.za-sales-chart-note { display: flex; align-items: flex-start; gap: 8px; margin: -1px 0 12px; padding: 10px 12px; border: 1px solid #e8ecf4; border-radius: 8px; background: #f8f9fc; color: #6d7380; font-size: 9px; line-height: 1.5; }
+.za-sales-chart-note svg { flex: none; margin-top: 1px; color: #5e709b; }
+.za-sales-chart-note b { color: #444d61; }
+@media (max-width: 680px) {
+  .za-cart-filter-tools { align-items: stretch; gap: 9px; }
+  .za-cart-filter-tools > .za-filter-input { flex-basis: 100%; min-height: 40px; }
+  .za-cart-value-filters { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 7px; width: 100%; }
+  .za-cart-filter-label { grid-column: 1 / -1; margin-bottom: -3px; }
+  .za-cart-value-filters > label { min-width: 0; }
+  .za-cart-value-filters input { width: 100%; min-width: 0; height: 42px; font-size: 16px; }
+  .za-cart-range-dash { margin-bottom: 13px; }
+  .za-cart-filter-tools .za-clear-cart-filters { min-height: 40px; }
+  .za-cart-filter-summary { flex-direction: column; gap: 4px; }
+  .za-cart-filter-summary small { text-align: left; line-height: 1.45; }
+}
+.za.za-storefront-mode .za-brand { flex-direction: column; align-items: flex-start; gap: 0; }
+.za .za-store-tagline { display: block; color: var(--plum); font-size: 10px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.za .za-header-category-image { width: 27px; height: 27px; flex: none; object-fit: contain; margin-right: 6px; padding: 2px; border-radius: 5px; background: #f4f6fa; }
+.za .za-download-section { display: grid; gap: 8px; margin-top: 12px; }
+.za .za-download-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.za .za-store-footer-main .za-download-badge { min-width: 128px; display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid #ffffff55; border-radius: 7px; background: #0b1f5c; color: #fff; text-decoration: none; }
+.za .za-download-badge > span { display: grid; gap: 2px; }
+.za .za-store-footer-main .za-download-badge small { color: #d1d6e2; font-size: 7px; letter-spacing: .03em; }
+.za .za-download-badge b { font-size: 13px; line-height: 1.2; white-space: nowrap; }
+.za .za-download-badge.unavailable { cursor: default; }
+.za .za-social-links { display: flex; gap: 9px; align-items: center; }
+.za .za-social-links button { display: grid; place-items: center; width: 31px; height: 31px; padding: 0; border: 1px solid #ffffff35; border-radius: 50%; background: #ffffff0a; color: #d2daed; cursor: pointer; }
+.za .za-social-links button:hover, .za .za-social-links button:focus-visible { background: #ffffff22; color: #fff; }
+.za .za-home-category-icon .za-home-category-art { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 8px; }
+.za .za-deal-hero::before { background-image: linear-gradient(90deg, #0b1f5c 0%, #0c0721cc 37%, transparent 100%), url("/images/aeroparthub-hero.jpg"); }
+.za .za-phone-campaign::after { background-image: url("/images/aeroparthub-hero.jpg"); }
+@media (max-width: 850px) {
+  .za.za-storefront-mode .za-brand { width: 190px; min-width: 190px; }
+  .za .za-store-tagline { font-size: 9px; }
+}
+@media (max-width: 650px) {
+  .za.za-storefront-mode .za-brand { width: 157px; min-width: 157px; }
+  .za .za-store-tagline { font-size: 8px; }
+  .za .za-header-category-image { width: 23px; height: 23px; margin-right: 4px; }
+  .za .za-download-badges { flex-direction: row; }
+  .za .za-store-footer-bottom { align-items: flex-start; gap: 12px; }
+}
+@media (max-width: 920px) {
+  .za-sales-chart-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .za-quantity-chart .za-card-head { min-height: 56px; }
+  .za-bars-axis { margin-left: 34%; }
+  .za-quantity-row { grid-template-columns: minmax(92px, 34%) minmax(28px, 1fr) 46px; gap: 6px; }
+  .za-quantity-label b, .za-quantity-label small { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+  .za-quantity-bars { gap: 9px; padding: 0 11px 13px; }
+  .za-sales-chart-note { font-size: 9px; }
+}

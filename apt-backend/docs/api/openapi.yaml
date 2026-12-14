@@ -1,0 +1,2671 @@
+openapi: 3.1.0
+info:
+  title: AeroPartHub API
+  version: 1.0.0
+  summary: REST API for the AeroPartHub storefront (web + mobile) and admin console.
+  description: |
+    **The wire format of the running API (every answer wrapped in the response envelope, UPPER_SNAKE error codes, JWT bearer auth) is
+    `openapi.generated.json`**, produced from the app by `scripts/export_openapi.py`. This hand-written file is the original target
+    contract: schemas and paths are still valid, but its bodies are the inner `data` payload.
+
+    Derived from `apt-backend-requirements.md` and the front end. Prose conventions live in
+    [README.md](./README.md) and full object shapes in [schemas.md](./schemas.md); this file is the
+    machine-readable contract. Items marked **proposed** are not in the requirements.
+
+    Conventions: money is integer paise (`*Paise`); timestamps are UTC ISO-8601; IDs are prefixed ULIDs;
+    cursor pagination (`limit` default 25, max 100); errors use the `Error` envelope; 🔁 operations
+    require `Idempotency-Key`; edits of existing records use `If-Match`.
+servers:
+  - url: https://api.aeroparthub.co/api/v1
+    description: Production
+  - url: http://localhost:4000/api/v1
+    description: Local
+tags:
+  - { name: Catalogue }
+  - { name: Storefront }
+  - { name: Auth }
+  - { name: Account }
+  - { name: Cart }
+  - { name: Checkout }
+  - { name: Payments }
+  - { name: Orders }
+  - { name: Replacements }
+  - { name: Reviews }
+  - { name: Media }
+  - { name: Quotes }
+  - { name: Assistant }
+  - { name: Webhooks }
+  - { name: Admin Analytics }
+  - { name: Admin Catalogue }
+  - { name: Admin Storefront }
+  - { name: Admin Inventory }
+  - { name: Admin Orders }
+  - { name: Admin Replacements }
+  - { name: Admin Customers }
+  - { name: Admin Quotes }
+  - { name: Admin Marketing }
+  - { name: Admin Support }
+  - { name: Admin Knowledge Sync }
+  - { name: Admin Staff }
+  - { name: Admin Audit }
+  - { name: Admin Policies }
+  - { name: Admin Reviews }
+  - { name: System }
+
+security: []
+
+paths:
+  # ───────────── System ─────────────
+  /health:
+    get: { tags: [System], summary: Liveness, operationId: health, responses: { '200': { description: OK } } }
+  /ready:
+    get: { tags: [System], summary: Readiness (DB, queue), operationId: ready, responses: { '200': { description: Ready }, '503': { $ref: '#/components/responses/Error' } } }
+
+  # ───────────── Catalogue ─────────────
+  /products:
+    get:
+      tags: [Catalogue]
+      operationId: listProducts
+      summary: List / search / filter saleable products
+      description: Unknown filters return 400 `unknown_filter`. `spec.<key>` and `specRange.<key>` are validated against the category spec schema.
+      parameters:
+        - { name: q, in: query, schema: { type: string, minLength: 2 } }
+        - { name: category, in: query, style: form, explode: true, schema: { type: array, items: { type: string } } }
+        - { name: subcategory, in: query, schema: { type: string } }
+        - { name: brand, in: query, style: form, explode: true, schema: { type: array, items: { type: string } } }
+        - { name: availability, in: query, style: form, explode: true, schema: { type: array, items: { $ref: '#/components/schemas/AvailabilityState' } } }
+        - { name: minPricePaise, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: maxPricePaise, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: deal, in: query, schema: { type: boolean } }
+        - { name: sort, in: query, schema: { type: string, enum: [relevance, newest, price_asc, price_desc, rating, popularity] } }
+        - { name: include, in: query, description: 'csv: facets,total', schema: { type: string } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Page of products
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ProductSummary' } }
+                  page: { $ref: '#/components/schemas/Page' }
+                  facets: { $ref: '#/components/schemas/Facets' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /products/suggestions:
+    get:
+      tags: [Catalogue]
+      operationId: suggestProducts
+      summary: Typeahead suggestions (max 8)
+      parameters: [{ name: q, in: query, required: true, schema: { type: string, minLength: 2 } }]
+      responses:
+        '200': { description: Suggestions, content: { application/json: { schema: { type: object, properties: { products: { type: array, items: { $ref: '#/components/schemas/ProductSummary' } }, categories: { type: array, items: { type: object } }, brands: { type: array, items: { type: object } } } } } } }
+  /products/{idOrSlug}:
+    parameters: [{ $ref: '#/components/parameters/IdOrSlug' }]
+    get:
+      tags: [Catalogue]
+      operationId: getProduct
+      summary: Product detail (301/308 for renamed slugs)
+      responses:
+        '200': { description: Product, content: { application/json: { schema: { $ref: '#/components/schemas/ProductDetail' } } } }
+        '308': { description: Moved to current slug, headers: { Location: { schema: { type: string } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /products/{idOrSlug}/reviews:
+    parameters: [{ $ref: '#/components/parameters/IdOrSlug' }]
+    get:
+      tags: [Catalogue]
+      operationId: listProductReviews
+      summary: Published reviews
+      parameters: [{ $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' }]
+      responses:
+        '200': { description: Reviews, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Review' } }, page: { $ref: '#/components/schemas/Page' } } } } } }
+  /products/{idOrSlug}/related:
+    parameters: [{ $ref: '#/components/parameters/IdOrSlug' }]
+    get:
+      tags: [Catalogue]
+      operationId: listRelatedProducts
+      responses:
+        '200': { description: Related, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ProductSummary' } } } } } } }
+  /categories:
+    get:
+      tags: [Catalogue]
+      operationId: listCategories
+      summary: Enabled category tree with spec filter definitions
+      responses:
+        '200': { description: Tree, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Category' } } } } } } }
+  /categories/{idOrSlug}:
+    get:
+      tags: [Catalogue]
+      operationId: getCategory
+      parameters: [{ $ref: '#/components/parameters/IdOrSlug' }]
+      responses:
+        '200': { description: Category, content: { application/json: { schema: { $ref: '#/components/schemas/Category' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /brands:
+    get:
+      tags: [Catalogue]
+      operationId: listBrands
+      responses:
+        '200': { description: Brands, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Brand' } } } } } } }
+  /deals:
+    get:
+      tags: [Catalogue]
+      operationId: listActiveDeals
+      responses:
+        '200': { description: Active deals, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/DealPublic' } } } } } } }
+
+  # ───────────── Storefront ─────────────
+  /storefront/home:
+    get:
+      tags: [Storefront]
+      operationId: getStorefrontHome
+      summary: Applied (published) hero, home categories, deals, benefits
+      responses:
+        '200': { description: Home content, headers: { ETag: { schema: { type: string } } }, content: { application/json: { schema: { $ref: '#/components/schemas/StorefrontHome' } } } }
+  /storefront/navigation:
+    get:
+      tags: [Storefront]
+      operationId: getNavigation
+      responses:
+        '200': { description: Navigation, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { name: { type: string }, slug: { type: string }, subcategories: { type: array, items: { type: object } } } } } } } } } }
+  /storefront/config:
+    get:
+      tags: [Storefront]
+      operationId: getStorefrontConfig
+      summary: Free-shipping threshold, support contacts, payment methods, replacement window
+      responses: { '200': { description: Config, content: { application/json: { schema: { type: object, additionalProperties: true } } } } }
+  /policies:
+    get:
+      tags: [Storefront]
+      operationId: listPolicies
+      responses: { '200': { description: Published policies, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Policy' } } } } } } } }
+  /policies/{key}:
+    get:
+      tags: [Storefront]
+      operationId: getPolicy
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: Policy, content: { application/json: { schema: { $ref: '#/components/schemas/Policy' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+
+  # ───────────── Auth ─────────────
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: registerCustomer
+      summary: Start sign-up with email only (FR-018); sends a 6-digit OTP (FR-019)
+      description: 'Sign-up is email only. Flow: register, then otp/verify (returns registrationToken), then register/complete (name + password, signs the user in).'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } } }
+      responses:
+        '201': { description: Challenge issued, content: { application/json: { schema: { type: object, properties: { challenge: { $ref: '#/components/schemas/OtpChallenge' } } } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/otp/verify:
+    post:
+      tags: [Auth]
+      operationId: verifyOtp
+      summary: Verify an OTP; the result depends on the challenge purpose
+      description: |
+        6 digits, valid 5 minutes, 3 wrong attempts then a 60 s cooldown (`otp_cooldown`, `Retry-After`).
+        Purposes: `register` returns `{registrationToken, email}`; `login` and `google_link` return a session; `email_change` returns `{user}` (must be signed in as the same customer).
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [challengeId, code], properties: { challengeId: { type: string }, code: { type: string, pattern: '^[0-9]{6}$' } } } } } }
+      responses:
+        '200': { description: Depends on purpose (session, registration token or updated user), content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '410': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/otp/resend:
+    post:
+      tags: [Auth]
+      operationId: resendOtp
+      summary: Resend an OTP (not before 30 s; max 5 resends)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [challengeId], properties: { challengeId: { type: string } } } } } }
+      responses: { '200': { description: New challenge, content: { application/json: { schema: { type: object, properties: { challenge: { $ref: '#/components/schemas/OtpChallenge' } } } } } }, '429': { $ref: '#/components/responses/TooManyRequests' } }
+  /auth/register/complete:
+    post:
+      tags: [Auth]
+      operationId: completeRegistration
+      summary: Finish sign-up with full name + password (FR-020); creates the account and signs in
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [registrationToken, fullName, password], properties: { registrationToken: { type: string }, fullName: { type: string, minLength: 2 }, password: { type: string, format: password, description: '8+ chars, 1 uppercase, 1 digit, 1 special' }, remember: { type: boolean } } } } } }
+      responses:
+        '201': { $ref: '#/components/responses/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: loginCustomer
+      summary: Email + password (FR-021). Generic error; 5 failures lock the address for 15 minutes
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, password], properties: { email: { type: string, format: email }, password: { type: string, format: password }, remember: { type: boolean, description: 'Keep the session for 7 days (FR-025)' } } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/login/otp:
+    post:
+      tags: [Auth]
+      operationId: loginCustomerOtp
+      summary: Passwordless login (FR-022). Email me a code, then verify via /auth/otp/verify
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email }, remember: { type: boolean } } } } } }
+      responses: { '202': { description: Challenge issued (identical response for unknown emails), content: { application/json: { schema: { type: object, properties: { challenge: { $ref: '#/components/schemas/OtpChallenge' } } } } } } }
+  /auth/google:
+    post:
+      tags: [Auth]
+      operationId: loginWithGoogle
+      summary: Continue with Google (FR-024). Existing same-email accounts must confirm linking by OTP
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [credential], properties: { credential: { type: string, description: Google ID token }, remember: { type: boolean } } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+        '202': { description: 'Existing account found: confirm with the OTP sent to its inbox via /auth/otp/verify', content: { application/json: { schema: { type: object, properties: { requiresLinkConfirmation: { type: boolean }, challenge: { $ref: '#/components/schemas/OtpChallenge' } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/sessions:
+    get:
+      tags: [Auth]
+      operationId: listSessions
+      summary: Active sessions of the signed-in user (FR-025)
+      security: [{ customerCookie: [] }, { staffCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Sessions, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, additionalProperties: true } } } } } } }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /auth/sessions/{sessionId}:
+    delete:
+      tags: [Auth]
+      operationId: revokeSession
+      summary: Sign out one device
+      security: [{ customerCookie: [] }, { staffCookie: [] }, { bearer: [] }]
+      parameters: [{ name: sessionId, in: path, required: true, schema: { type: string } }]
+      responses: { '204': { description: Revoked }, '404': { $ref: '#/components/responses/NotFound' } }
+  /auth/password/forgot:
+    post:
+      tags: [Auth]
+      operationId: forgotPassword
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } } }
+      responses: { '202': { description: Always accepted (no account enumeration) } }
+  /auth/password/reset:
+    post:
+      tags: [Auth]
+      operationId: resetPassword
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token, newPassword], properties: { token: { type: string }, newPassword: { type: string, format: password } } } } } }
+      responses: { '204': { description: Password reset }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /auth/password/change:
+    post:
+      tags: [Auth]
+      operationId: changePassword
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [currentPassword, newPassword], properties: { currentPassword: { type: string, format: password }, newPassword: { type: string, format: password } } } } } }
+      responses: { '204': { description: Changed; other sessions revoked }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /auth/session:
+    get:
+      tags: [Auth]
+      operationId: getSession
+      security: [{ customerCookie: [] }, { staffCookie: [] }, { bearer: [] }]
+      responses: { '200': { $ref: '#/components/responses/Session' }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      security: [{ customerCookie: [] }, { staffCookie: [] }, { bearer: [] }]
+      responses: { '204': { description: Session revoked } }
+  /auth/logout-all:
+    post:
+      tags: [Auth]
+      operationId: logoutAll
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '204': { description: All sessions revoked } }
+  /auth/staff/login:
+    post:
+      tags: [Auth]
+      operationId: loginStaff
+      summary: Staff email + password (no role selector)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, password], properties: { email: { type: string, format: email }, password: { type: string, format: password } } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '423': { description: Locked after 5 failures / 15 min, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /auth/staff/setup:
+    post:
+      tags: [Auth]
+      operationId: staffSetup
+      summary: Accept invite (72 h token) and set password
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token, password], properties: { token: { type: string }, password: { type: string, format: password } } } } } }
+      responses: { '200': { $ref: '#/components/responses/Session' }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /auth/staff/forgot:
+    post:
+      tags: [Auth]
+      operationId: staffForgot
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } } }
+      responses: { '202': { description: Always accepted } }
+  /auth/staff/reset:
+    post:
+      tags: [Auth]
+      operationId: staffReset
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token, newPassword], properties: { token: { type: string }, newPassword: { type: string, format: password } } } } } }
+      responses: { '204': { description: Reset }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /auth/staff/password/change:
+    post:
+      tags: [Auth]
+      operationId: staffChangePassword
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [currentPassword, newPassword], properties: { currentPassword: { type: string, format: password }, newPassword: { type: string, format: password } } } } } }
+      responses: { '204': { description: Changed } }
+
+  # ───────────── Account ─────────────
+  /me:
+    get:
+      tags: [Account]
+      operationId: getMe
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Profile, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerUser' } } } }, '401': { $ref: '#/components/responses/Unauthorized' } }
+    patch:
+      tags: [Account]
+      operationId: updateMe
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { fullName: { type: string }, alternatePhone: { type: string }, gstin: { type: [string, 'null'] }, preferences: { type: object, properties: { notificationChannel: { type: string, enum: [whatsapp, email] } } } } } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerUser' } } } }, '422': { $ref: '#/components/responses/Validation' } }
+    delete:
+      tags: [Account]
+      operationId: requestAccountDeletion
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '202': { description: Deletion requested (orders/invoices retained) } }
+  /me/email/change:
+    post:
+      tags: [Account]
+      operationId: changeEmail
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [newEmail, password], properties: { newEmail: { type: string, format: email }, password: { type: string, format: password } } } } } }
+      responses: { '202': { description: OTP sent to new email, content: { application/json: { schema: { $ref: '#/components/schemas/OtpChallenge' } } } } }
+  /me/phone/change:
+    x-status: planned  # not implemented yet (later module)
+    post:
+      tags: [Account]
+      operationId: changePhone
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [newPhone], properties: { newPhone: { type: string } } } } } }
+      responses: { '202': { description: OTP sent, content: { application/json: { schema: { $ref: '#/components/schemas/OtpChallenge' } } } } }
+  /me/avatar:
+    x-status: planned  # not implemented yet (later module)
+    put:
+      tags: [Account]
+      operationId: setAvatar
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [mediaId], properties: { mediaId: { type: string } } } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerUser' } } } } }
+    delete:
+      tags: [Account]
+      operationId: clearAvatar
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '204': { description: Cleared } }
+  /me/addresses:
+    get:
+      tags: [Account]
+      operationId: listAddresses
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Addresses, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Address' } } } } } } } }
+    post:
+      tags: [Account]
+      operationId: createAddress
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AddressInput' } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Address' } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /me/addresses/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [Account]
+      operationId: updateAddress
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AddressInput' } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Address' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    delete:
+      tags: [Account]
+      operationId: deleteAddress
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '204': { description: Deleted }, '404': { $ref: '#/components/responses/NotFound' } }
+  /me/wishlist:
+    get:
+      tags: [Account]
+      operationId: getWishlist
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Wishlist, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ProductSummary' } } } } } } } }
+  /me/wishlist/merge:
+    post:
+      tags: [Account]
+      operationId: mergeWishlist
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [productIds], properties: { productIds: { type: array, items: { type: string } } } } } } }
+      responses: { '200': { description: Merged wishlist, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ProductSummary' } } } } } } } }
+  /me/wishlist/{productId}:
+    parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+    put:
+      tags: [Account]
+      operationId: addToWishlist
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '204': { description: Added (idempotent) } }
+    delete:
+      tags: [Account]
+      operationId: removeFromWishlist
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '204': { description: Removed } }
+  /me/wishlist/{productId}/move-to-cart:
+    post:
+      tags: [Account]
+      operationId: moveWishlistItemToCart
+      summary: Move a wishlist item to the cart (FR-031); 409 out_of_stock leaves it on the wishlist
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      parameters: [{ name: productId, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { $ref: '#/components/responses/Cart' }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/carts/abandoned/detect:
+    post:
+      tags: [Admin Marketing]
+      operationId: adminDetectAbandonedCarts
+      summary: Flag idle carts now (normally a scheduled job; thresholds by cart value)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      responses: { '200': { description: Number flagged, content: { application/json: { schema: { type: object, properties: { flagged: { type: integer } } } } } } }
+  /admin/settings/shipping:
+    get:
+      tags: [Admin Marketing]
+      operationId: adminGetShippingSettings
+      summary: Free-shipping threshold, weight slabs, ETA, blocked PIN prefixes (owner-approved rates)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: settings.write
+      responses: { '200': { description: Settings, content: { application/json: { schema: { type: object, additionalProperties: true } } } } }
+    put:
+      tags: [Admin Marketing]
+      operationId: adminPutShippingSettings
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: settings.write
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { '200': { description: Saved, content: { application/json: { schema: { type: object, additionalProperties: true } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /me/preferences:
+    x-status: planned  # not implemented yet (later module)
+    get:
+      tags: [Account]
+      operationId: getPreferences
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Preferences, content: { application/json: { schema: { type: object, properties: { notificationChannel: { type: string, enum: [whatsapp, email] } } } } } } }
+    put:
+      tags: [Account]
+      operationId: setPreferences
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { notificationChannel: { type: string, enum: [whatsapp, email] } } } } } }
+      responses: { '200': { description: Saved } }
+  /me/back-in-stock:
+    x-status: planned  # not implemented yet (later module)
+    get:
+      tags: [Account]
+      operationId: listBackInStock
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Subscriptions, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ProductSummary' } } } } } } } }
+  /products/{id}/back-in-stock:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [Account]
+      operationId: subscribeBackInStock
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '204': { description: Subscribed } }
+    delete:
+      tags: [Account]
+      operationId: unsubscribeBackInStock
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '204': { description: Unsubscribed } }
+
+  # ───────────── Cart ─────────────
+  /cart:
+    get:
+      tags: [Cart]
+      operationId: getCart
+      security: [{ guestCart: [] }, { customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { $ref: '#/components/responses/Cart' } }
+    delete:
+      tags: [Cart]
+      operationId: clearCart
+      security: [{ guestCart: [] }, { customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { $ref: '#/components/responses/Cart' } }
+  /cart/items:
+    post:
+      tags: [Cart]
+      operationId: addCartItem
+      security: [{ guestCart: [] }, { customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [productId, quantity], properties: { productId: { type: string }, quantity: { type: integer, minimum: 1 } } } } } }
+      responses: { '200': { $ref: '#/components/responses/Cart' }, '404': { $ref: '#/components/responses/NotFound' }, '409': { $ref: '#/components/responses/Conflict' } }
+  /cart/items/{lineId}:
+    parameters: [{ name: lineId, in: path, required: true, schema: { type: string } }]
+    patch:
+      tags: [Cart]
+      operationId: updateCartItem
+      security: [{ guestCart: [] }, { customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [quantity], properties: { quantity: { type: integer, minimum: 0 } } } } } }
+      responses: { '200': { $ref: '#/components/responses/Cart' } }
+    delete:
+      tags: [Cart]
+      operationId: removeCartItem
+      security: [{ guestCart: [] }, { customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { $ref: '#/components/responses/Cart' } }
+  /cart/coupon:
+    post:
+      tags: [Cart]
+      operationId: applyCoupon
+      security: [{ guestCart: [] }, { customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string } } } } } }
+      responses: { '200': { $ref: '#/components/responses/Cart' }, '422': { $ref: '#/components/responses/Validation' } }
+    delete:
+      tags: [Cart]
+      operationId: removeCoupon
+      security: [{ guestCart: [] }, { customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { $ref: '#/components/responses/Cart' } }
+  /cart/merge:
+    post:
+      tags: [Cart]
+      operationId: mergeCart
+      summary: Merge guest cart into account cart at sign-in (sum, capped at availability)
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { $ref: '#/components/responses/Cart' } }
+  /cart/offer:
+    post:
+      tags: [Cart]
+      operationId: applyCartOffer
+      summary: Redeem the emailed offer link (signed, expiring, bound to the account)
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token], properties: { token: { type: string } } } } } }
+      responses: { '200': { $ref: '#/components/responses/Cart' }, '400': { $ref: '#/components/responses/BadRequest' }, '409': { $ref: '#/components/responses/Conflict' } }
+    delete:
+      tags: [Cart]
+      operationId: removeCartOffer
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '204': { description: Removed } }
+    get:
+      tags: [Cart]
+      operationId: getCartOffer
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Active offer, content: { application/json: { schema: { oneOf: [{ $ref: '#/components/schemas/CartOffer' }, { type: 'null' }] } } } } }
+
+  # ───────────── Checkout / Orders / Payments ─────────────
+  /checkout/serviceability:
+    post:
+      tags: [Checkout]
+      operationId: checkServiceability
+      security: [{}, { customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [postalCode], properties: { postalCode: { type: string, pattern: '^[0-9]{6}$' } } } } } }
+      responses: { '200': { description: Result, content: { application/json: { schema: { $ref: '#/components/schemas/Serviceability' } } } } }
+  /checkout/preview:
+    post:
+      tags: [Checkout]
+      operationId: previewCheckout
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [shippingAddressId], properties: { shippingAddressId: { type: string }, billingAddressId: { type: string }, gstin: { type: [string, 'null'] }, couponCode: { type: [string, 'null'] }, offerId: { type: [string, 'null'] } } } } } }
+      responses: { '200': { description: Authoritative preview (not a reservation), content: { application/json: { schema: { $ref: '#/components/schemas/CheckoutPreview' } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /orders:
+    post:
+      tags: [Orders]
+      operationId: placeOrder
+      description: 'Requires the previewToken from /checkout/preview (price_changed / preview_expired / preview_stale otherwise). Stock is reserved atomically; payment initiation arrives with M06.'
+      summary: 🔁 Place order and reserve stock
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [shippingAddressId, previewToken], properties: { shippingAddressId: { type: string }, billingAddressId: { type: string }, gstin: { type: [string, 'null'] }, couponCode: { type: [string, 'null'] }, offerId: { type: [string, 'null'] }, previewToken: { type: string }, notes: { type: string } } } } } }
+      responses:
+        '201': { description: Order placed (status placed, payment pending), content: { application/json: { schema: { type: object, properties: { order: { $ref: '#/components/schemas/OrderSummary' }, payment: { $ref: '#/components/schemas/PaymentSession' } } } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /orders/{orderNumber}/payments:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    post:
+      tags: [Payments]
+      operationId: retryPayment
+      summary: 🔁 New payment attempt for an unpaid order
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      responses: { '201': { description: Session, content: { application/json: { schema: { $ref: '#/components/schemas/PaymentSession' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+  /orders/{orderNumber}/payments/cancel:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    post:
+      tags: [Payments]
+      operationId: abandonUnpaidOrder
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Order cancelled, stock released, content: { application/json: { schema: { $ref: '#/components/schemas/OrderSummary' } } } } }
+  /payments/{paymentId}:
+    parameters: [{ name: paymentId, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [Payments]
+      operationId: getPayment
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Payment, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /payments/{paymentId}/verify:
+    parameters: [{ name: paymentId, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [Payments]
+      operationId: verifyPayment
+      summary: Advisory signature check; the webhook is authoritative
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [razorpayPaymentId, razorpayOrderId, razorpaySignature], properties: { razorpayPaymentId: { type: string }, razorpayOrderId: { type: string }, razorpaySignature: { type: string } } } } } }
+      responses: { '200': { description: Payment, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /me/orders:
+    get:
+      tags: [Orders]
+      operationId: listMyOrders
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Q'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses: { '200': { description: Orders, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+  /me/orders/{orderNumber}:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    get:
+      tags: [Orders]
+      operationId: getMyOrder
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Order, content: { application/json: { schema: { $ref: '#/components/schemas/OrderDetail' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /me/orders/{orderNumber}/tracking:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    get:
+      tags: [Orders]
+      operationId: getMyOrderTracking
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Shipments with events, content: { application/json: { schema: { type: object, properties: { shipments: { type: array, items: { $ref: '#/components/schemas/Shipment' } } } } } } } }
+  /me/orders/{orderNumber}/invoice:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    get:
+      tags: [Orders]
+      operationId: getMyInvoice
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Invoice PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /me/orders/{orderNumber}/cancel:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    post:
+      tags: [Orders]
+      operationId: cancelMyOrder
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
+      responses: { '200': { description: Cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/OrderSummary' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+  /me/orders/{orderNumber}/support-ticket:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    post:
+      tags: [Orders]
+      operationId: raiseOrderTicket
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [category, message], properties: { category: { type: string }, message: { type: string, maxLength: 2000 } } } } } }
+      responses: { '201': { description: Ticket, content: { application/json: { schema: { $ref: '#/components/schemas/Ticket' } } } } }
+
+  # ───────────── Replacements / Reviews / Media / Quotes / Assistant ─────────────
+  /me/replacements:
+    get:
+      tags: [Replacements]
+      operationId: listMyReplacements
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Requests, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ReplacementRequest' } } } } } } } }
+    post:
+      tags: [Replacements]
+      operationId: createReplacement
+      summary: 🔁 Request a replacement (replacement-only after-sales)
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [orderNumber, orderLineId, reason, description], properties: { orderNumber: { type: string }, orderLineId: { type: string }, reason: { $ref: '#/components/schemas/ReplacementReason' }, description: { type: string }, mediaIds: { type: array, items: { type: string } } } } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/ReplacementRequest' } } } }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/Validation' } }
+  /me/replacements/{reference}:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    get:
+      tags: [Replacements]
+      operationId: getMyReplacement
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Request, content: { application/json: { schema: { $ref: '#/components/schemas/ReplacementRequest' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /me/replacements/{reference}/information:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    post:
+      tags: [Replacements]
+      operationId: provideReplacementInformation
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [message], properties: { message: { type: string }, mediaIds: { type: array, items: { type: string } } } } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/ReplacementRequest' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+  /me/reviews/eligible:
+    get:
+      tags: [Reviews]
+      operationId: listEligibleReviews
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Eligible lines, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ReviewEligibility' } } } } } } } }
+  /me/reviews:
+    get:
+      tags: [Reviews]
+      operationId: listMyReviews
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Reviews with moderation status, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Review' } } } } } } } }
+    post:
+      tags: [Reviews]
+      operationId: submitReview
+      summary: 🔁 Submit a verified-purchase review
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [orderLineId, rating, body], properties: { orderLineId: { type: string }, rating: { type: integer, minimum: 1, maximum: 5 }, title: { type: string }, body: { type: string }, mediaIds: { type: array, items: { type: string } } } } } } }
+      responses: { '201': { description: Created (pending moderation), content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/Validation' } }
+  /me/reviews/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [Reviews]
+      operationId: editReview
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { rating: { type: integer, minimum: 1, maximum: 5 }, title: { type: string }, body: { type: string } } } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } } }
+    delete:
+      tags: [Reviews]
+      operationId: withdrawReview
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '204': { description: Withdrawn } }
+  /media/uploads:
+    post:
+      tags: [Media]
+      operationId: createUpload
+      summary: Signed-URL upload (step 1)
+      security: [{ customerCookie: [] }, { staffCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [purpose, contentType, sizeBytes], properties: { purpose: { type: string, enum: [review_image, replacement_evidence, avatar, quote_attachment, product_image, hero_image] }, contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }, sizeBytes: { type: integer, maximum: 5242880 }, sha256: { type: string } } } } } }
+      responses:
+        '201': { description: Upload target, content: { application/json: { schema: { type: object, properties: { uploadId: { type: string }, url: { type: string, format: uri }, method: { type: string, const: PUT }, headers: { type: object, additionalProperties: { type: string } }, expiresAt: { type: string, format: date-time } } } } } }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+  /media/uploads/{uploadId}/complete:
+    parameters: [{ name: uploadId, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [Media]
+      operationId: completeUpload
+      security: [{ customerCookie: [] }, { staffCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Media, content: { application/json: { schema: { $ref: '#/components/schemas/MediaRef' } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /quotes:
+    post:
+      tags: [Quotes]
+      operationId: submitQuote
+      summary: 🔁 Public bulk-quote request (5/hour/IP)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QuoteRequestInput' } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { type: object, properties: { reference: { type: string, examples: [BQ-1048] }, status: { type: string, const: new } } } } } }, '422': { $ref: '#/components/responses/Validation' }, '429': { $ref: '#/components/responses/TooManyRequests' } }
+  /me/quotes:
+    get:
+      tags: [Quotes]
+      operationId: listMyQuotes
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Quotes, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/QuoteAdmin' } } } } } } } }
+  /me/quotes/{reference}:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    get:
+      tags: [Quotes]
+      operationId: getMyQuote
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Quote, content: { application/json: { schema: { $ref: '#/components/schemas/QuoteAdmin' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /assistant/conversations:
+    post:
+      tags: [Assistant]
+      operationId: createConversation
+      security: [{}, { customerCookie: [] }, { bearer: [] }]
+      responses: { '201': { description: Conversation, content: { application/json: { schema: { type: object, properties: { id: { type: string } } } } } } }
+  /assistant/conversations/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Assistant]
+      operationId: getConversation
+      security: [{}, { customerCookie: [] }, { bearer: [] }]
+      responses: { '200': { description: Transcript, content: { application/json: { schema: { type: object, properties: { messages: { type: array, items: { $ref: '#/components/schemas/AssistantMessage' } } } } } } } }
+  /assistant/conversations/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Assistant]
+      operationId: sendAssistantMessage
+      summary: Send a message (JSON, or SSE with Accept text/event-stream)
+      security: [{}, { customerCookie: [] }, { bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 1000 } } } } } }
+      responses:
+        '200':
+          description: Assistant reply
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/AssistantMessage' } }
+            text/event-stream: { schema: { type: string } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /assistant/conversations/{id}/handoff:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Assistant]
+      operationId: handoffToSupport
+      security: [{ customerCookie: [] }, { bearer: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { summary: { type: string } } } } } }
+      responses: { '201': { description: Ticket created with transcript, content: { application/json: { schema: { $ref: '#/components/schemas/Ticket' } } } } }
+
+  # ───────────── Webhooks ─────────────
+  /webhooks/razorpay:
+    post:
+      tags: [Webhooks]
+      operationId: webhookRazorpay
+      summary: Razorpay events (HMAC-SHA256 over raw body)
+      security: [{ razorpaySignature: [] }]
+      parameters: [{ name: X-Razorpay-Event-Id, in: header, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { '200': { description: Accepted (duplicates are idempotent) }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /webhooks/dtdc:
+    post:
+      tags: [Webhooks]
+      operationId: webhookDtdc
+      summary: DTDC tracking events
+      security: [{ webhookKey: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { '200': { description: Accepted }, '401': { $ref: '#/components/responses/Unauthorized' } }
+  /webhooks/notifications/{provider}:
+    post:
+      tags: [Webhooks]
+      operationId: webhookNotifications
+      summary: Email/WhatsApp delivery receipts
+      security: [{ webhookKey: [] }]
+      parameters: [{ name: provider, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { '200': { description: Accepted }, '401': { $ref: '#/components/responses/Unauthorized' } }
+
+  # ───────────── Admin: analytics ─────────────
+  /admin/analytics/overview:
+    get:
+      tags: [Admin Analytics]
+      operationId: adminOverview
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: dashboard.read
+      parameters: [{ $ref: '#/components/parameters/Period' }, { $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }]
+      responses: { '200': { description: KPIs vs previous period, content: { application/json: { schema: { type: object, additionalProperties: true } } } }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /admin/analytics/sales-insights:
+    get:
+      tags: [Admin Analytics]
+      operationId: adminSalesInsights
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: dashboard.read
+      parameters: [{ $ref: '#/components/parameters/Period' }, { $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }]
+      responses: { '200': { description: Five charts' data, content: { application/json: { schema: { type: object, additionalProperties: true } } } } }
+  /admin/analytics/sales-insights/export:
+    get:
+      tags: [Admin Analytics]
+      operationId: adminSalesInsightsExport
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: dashboard.read
+      parameters: [{ name: chart, in: query, schema: { type: string, enum: [top_products, stock_vs_sold, replacement_rate, units_by_category, units_by_brand] } }, { $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }]
+      responses: { '200': { description: CSV, content: { text/csv: { schema: { type: string } } } } }
+  /admin/gst-reports:
+    get:
+      tags: [Admin Analytics]
+      operationId: adminGstReport
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: dashboard.read
+      parameters:
+        - { $ref: '#/components/parameters/Period' }
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+        - { name: customerType, in: query, schema: { type: string, enum: [all, b2c, b2b] } }
+        - { name: hsn, in: query, schema: { type: string } }
+        - { name: ratePercent, in: query, schema: { type: number } }
+      responses: { '200': { description: Report from issued invoice lines, content: { application/json: { schema: { type: object, additionalProperties: true } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /admin/gst-reports/export:
+    get:
+      tags: [Admin Analytics]
+      operationId: adminGstReportExport
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: dashboard.read
+      parameters: [{ name: view, in: query, schema: { type: string, enum: [invoices, hsn] } }, { $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }]
+      responses: { '200': { description: CSV, content: { text/csv: { schema: { type: string } } } } }
+
+  # ───────────── Admin: catalogue ─────────────
+  /admin/products:
+    get:
+      tags: [Admin Catalogue]
+      operationId: adminListProducts
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.read
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - { name: publication, in: query, schema: { $ref: '#/components/schemas/Publication' } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: brand, in: query, schema: { type: string } }
+        - { name: lowStock, in: query, schema: { type: boolean } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses: { '200': { description: Products, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ProductAdmin' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+    post:
+      tags: [Admin Catalogue]
+      operationId: adminCreateProduct
+      summary: Create as draft (optional openingStock written as ledger receipt)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProductInput' } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/ProductAdmin' } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /admin/products/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Admin Catalogue]
+      operationId: adminGetProduct
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.read
+      responses: { '200': { description: Product, headers: { ETag: { schema: { type: string } } }, content: { application/json: { schema: { $ref: '#/components/schemas/ProductAdmin' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+    patch:
+      tags: [Admin Catalogue]
+      operationId: adminUpdateProduct
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProductInput' } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/ProductAdmin' } } } }, '412': { $ref: '#/components/responses/PreconditionFailed' }, '422': { $ref: '#/components/responses/Validation' } }
+    delete:
+      tags: [Admin Catalogue]
+      operationId: adminDeleteProduct
+      summary: Only drafts with no history; otherwise 409 product_in_use
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      responses: { '204': { description: Deleted }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/products/{id}/start-sale:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Catalogue]
+      operationId: adminStartSale
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      responses: { '200': { description: On sale, content: { application/json: { schema: { $ref: '#/components/schemas/ProductAdmin' } } } }, '422': { description: not_ready (details lists missing fields), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
+  /admin/products/{id}/stop-sale:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Catalogue]
+      operationId: adminStopSale
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      responses: { '200': { description: Stopped, content: { application/json: { schema: { $ref: '#/components/schemas/ProductAdmin' } } } } }
+  /admin/products/{id}/images:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Catalogue]
+      operationId: adminAddProductImage
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [mediaId], properties: { mediaId: { type: string }, alt: { type: string }, isPrimary: { type: boolean } } } } } }
+      responses: { '201': { description: Attached, content: { application/json: { schema: { $ref: '#/components/schemas/MediaRef' } } } } }
+  /admin/products/{id}/images/order:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [Admin Catalogue]
+      operationId: adminReorderProductImages
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [orderedMediaIds], properties: { orderedMediaIds: { type: array, items: { type: string } } } } } } }
+      responses: { '204': { description: Reordered } }
+  /admin/products/{id}/images/{mediaId}:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: mediaId, in: path, required: true, schema: { type: string } }]
+    delete:
+      tags: [Admin Catalogue]
+      operationId: adminRemoveProductImage
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      responses: { '204': { description: Removed } }
+  /admin/products/import/template:
+    get:
+      tags: [Admin Catalogue]
+      operationId: adminImportTemplate
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.read
+      parameters: [{ name: category, in: query, schema: { type: string } }]
+      responses: { '200': { description: CSV template, content: { text/csv: { schema: { type: string } } } } }
+  /admin/products/import/preview:
+    post:
+      tags: [Admin Catalogue]
+      operationId: adminImportPreview
+      summary: 🔁 Validate a CSV (≤5 MB, ≤1000 rows); writes nothing
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } } } } }
+      responses: { '200': { description: Per-row report, content: { application/json: { schema: { $ref: '#/components/schemas/ImportPreview' } } } }, '413': { $ref: '#/components/responses/Error' } }
+  /admin/products/import/commit:
+    post:
+      tags: [Admin Catalogue]
+      operationId: adminImportCommit
+      summary: 🔁 Apply a previewed import (creates drafts; never changes stock)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [previewId], properties: { previewId: { type: string }, skipInvalid: { type: boolean, default: false } } } } } }
+      responses: { '200': { description: Result, content: { application/json: { schema: { type: object, properties: { created: { type: integer }, updated: { type: integer }, skipped: { type: array, items: { type: object } } } } } } }, '410': { $ref: '#/components/responses/Error' } }
+  /admin/categories:
+    get:
+      tags: [Admin Catalogue]
+      operationId: adminListCategories
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.read
+      responses: { '200': { description: Full tree incl. disabled, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Category' } } } } } } } }
+    post:
+      tags: [Admin Catalogue]
+      operationId: adminCreateCategory
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, parentId: { type: [string, 'null'] }, sortOrder: { type: integer }, imageMediaId: { type: string } } } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Category' } } } } }
+  /admin/categories/order:
+    put:
+      tags: [Admin Catalogue]
+      operationId: adminReorderCategories
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [orderedIds], properties: { parentId: { type: [string, 'null'] }, orderedIds: { type: array, items: { type: string } } } } } } }
+      responses: { '204': { description: Reordered } }
+  /admin/categories/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [Admin Catalogue]
+      operationId: adminUpdateCategory
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, enabled: { type: boolean }, parentId: { type: [string, 'null'] } } } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Category' } } } }, '412': { $ref: '#/components/responses/PreconditionFailed' } }
+    delete:
+      tags: [Admin Catalogue]
+      operationId: adminDeleteCategory
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      responses: { '204': { description: Deleted }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/categories/{id}/spec-fields:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      tags: [Admin Catalogue]
+      operationId: adminSetSpecFields
+      summary: Replace the category spec template
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/SpecField' } } } } }
+      responses: { '200': { description: Updated category, content: { application/json: { schema: { $ref: '#/components/schemas/Category' } } } } }
+  /admin/brands:
+    get:
+      tags: [Admin Catalogue]
+      operationId: adminListBrands
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.read
+      responses: { '200': { description: Brands, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Brand' } } } } } } } }
+    post:
+      tags: [Admin Catalogue]
+      operationId: adminCreateBrand
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string } } } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Brand' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/brands/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [Admin Catalogue]
+      operationId: adminUpdateBrand
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, enabled: { type: boolean } } } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Brand' } } } } }
+    delete:
+      tags: [Admin Catalogue]
+      operationId: adminDeleteBrand
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: catalog.write
+      responses: { '204': { description: Deleted }, '409': { $ref: '#/components/responses/Conflict' } }
+
+  # ───────────── Admin: storefront drafts ─────────────
+  /admin/storefront/drafts/{type}:
+    parameters: [{ $ref: '#/components/parameters/StorefrontType' }]
+    get:
+      tags: [Admin Storefront]
+      operationId: adminGetStorefrontDraft
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: storefront.write
+      responses: { '200': { description: Draft (created from active if none), content: { application/json: { schema: { $ref: '#/components/schemas/StorefrontDraft' } } } } }
+    put:
+      tags: [Admin Storefront]
+      operationId: adminSaveStorefrontDraft
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: storefront.write
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [content], properties: { content: { oneOf: [{ $ref: '#/components/schemas/HeroConfig' }, { type: array, items: { $ref: '#/components/schemas/HomeCategoryTile' } }] } } } } } }
+      responses: { '200': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/StorefrontDraft' } } } }, '412': { $ref: '#/components/responses/PreconditionFailed' }, '422': { $ref: '#/components/responses/Validation' } }
+    delete:
+      tags: [Admin Storefront]
+      operationId: adminDiscardStorefrontDraft
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: storefront.write
+      responses: { '204': { description: Discarded } }
+  /admin/storefront/drafts/{type}/apply/request:
+    parameters: [{ $ref: '#/components/parameters/StorefrontType' }]
+    post:
+      tags: [Admin Storefront]
+      operationId: adminRequestApplyOtp
+      summary: Send email OTP to the acting staff member
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: storefront.write
+      responses: { '202': { description: Challenge, content: { application/json: { schema: { $ref: '#/components/schemas/OtpChallenge' } } } } }
+  /admin/storefront/drafts/{type}/apply:
+    parameters: [{ $ref: '#/components/parameters/StorefrontType' }]
+    post:
+      tags: [Admin Storefront]
+      operationId: adminApplyStorefrontDraft
+      summary: 🔁 Publish draft after OTP
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: storefront.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [challengeId, code, expectedDraftVersion], properties: { challengeId: { type: string }, code: { type: string, description: 'OTP emailed by /apply/request; bound to the staff member and the draft content' }, expectedDraftVersion: { type: integer } } } } } }
+      responses: { '200': { description: Applied, content: { application/json: { schema: { type: object, properties: { activeVersion: { type: integer } } } } } }, '400': { $ref: '#/components/responses/BadRequest' }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/storefront/versions/{type}:
+    parameters: [{ $ref: '#/components/parameters/StorefrontType' }]
+    get:
+      tags: [Admin Storefront]
+      operationId: adminListStorefrontVersions
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: storefront.write
+      responses: { '200': { description: History, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, additionalProperties: true } } } } } } } }
+  /admin/storefront/versions/{type}/{version}/restore:
+    parameters: [{ $ref: '#/components/parameters/StorefrontType' }, { name: version, in: path, required: true, schema: { type: integer } }]
+    post:
+      tags: [Admin Storefront]
+      operationId: adminRestoreStorefrontVersion
+      summary: Restore as a new draft (still needs apply)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: storefront.write
+      responses: { '200': { description: Draft, content: { application/json: { schema: { $ref: '#/components/schemas/StorefrontDraft' } } } } }
+
+  # ───────────── Admin: inventory ─────────────
+  /admin/inventory:
+    get:
+      tags: [Admin Inventory]
+      operationId: adminListInventory
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.read
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - { name: state, in: query, schema: { type: string, enum: [in_stock, low_stock, out_of_stock] } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: brand, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses: { '200': { description: Items, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/InventoryItem' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+  /admin/inventory/summary:
+    get:
+      tags: [Admin Inventory]
+      operationId: adminInventorySummary
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.read
+      responses: { '200': { description: Totals, content: { application/json: { schema: { type: object, additionalProperties: true } } } } }
+  /admin/inventory/demand:
+    get:
+      tags: [Admin Inventory]
+      operationId: adminInventoryDemand
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.read
+      responses: { '200': { description: Demand rows, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, additionalProperties: true } } } } } } } }
+  /admin/inventory/{productId}/ledger:
+    parameters: [{ $ref: '#/components/parameters/ProductId' }]
+    get:
+      tags: [Admin Inventory]
+      operationId: adminInventoryLedger
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.read
+      parameters: [{ name: type, in: query, schema: { type: string } }, { $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }, { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' }]
+      responses: { '200': { description: Ledger, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+  /admin/inventory/{productId}/adjustments:
+    parameters: [{ $ref: '#/components/parameters/ProductId' }]
+    post:
+      tags: [Admin Inventory]
+      operationId: adminAdjustStock
+      summary: 🔁 Ledger adjustment (the only way to change stock)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [delta, reason], properties: { delta: { type: integer, not: { const: 0 } }, reason: { type: string, enum: [stock_count_correction, damaged, lost, found, returned_to_supplier, other] }, note: { type: string } } } } } }
+      responses: { '201': { description: Ledger entry, content: { application/json: { schema: { $ref: '#/components/schemas/LedgerEntry' } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /admin/inventory/{productId}/threshold:
+    parameters: [{ $ref: '#/components/parameters/ProductId' }]
+    put:
+      tags: [Admin Inventory]
+      operationId: adminSetThreshold
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.write
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [threshold], properties: { threshold: { type: integer, minimum: 0 } } } } } }
+      responses: { '200': { description: Item, content: { application/json: { schema: { $ref: '#/components/schemas/InventoryItem' } } } } }
+  /admin/inventory/incoming:
+    get:
+      tags: [Admin Inventory]
+      operationId: adminListIncoming
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.read
+      parameters: [{ name: status, in: query, schema: { type: string, enum: [ordered, received, cancelled] } }, { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' }]
+      responses: { '200': { description: Purchases, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/IncomingPurchase' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+    post:
+      tags: [Admin Inventory]
+      operationId: adminCreateIncoming
+      summary: 🔁 Record stock on order (moves a linked alert to ordered)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [productId, quantity, expectedArrivalOn], properties: { productId: { type: string }, quantity: { type: integer, minimum: 1 }, expectedArrivalOn: { type: string, format: date }, reference: { type: string }, supplier: { type: string }, alertId: { type: string } } } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/IncomingPurchase' } } } } }
+  /admin/inventory/incoming/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [Admin Inventory]
+      operationId: adminUpdateIncoming
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.write
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { quantity: { type: integer, minimum: 1 }, expectedArrivalOn: { type: string, format: date } } } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/IncomingPurchase' } } } } }
+  /admin/inventory/incoming/{id}/receive:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Inventory]
+      operationId: adminReceiveIncoming
+      summary: 🔁 Receive stock (ledger receipt, fulfils alert, back-in-stock, resumes stock_waiting replacements)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [quantityReceived], properties: { quantityReceived: { type: integer, minimum: 1 } } } } } }
+      responses: { '200': { description: Received, content: { application/json: { schema: { $ref: '#/components/schemas/IncomingPurchase' } } } } }
+  /admin/inventory/incoming/{id}/cancel:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Inventory]
+      operationId: adminCancelIncoming
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.write
+      responses: { '200': { description: Cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/IncomingPurchase' } } } } }
+  /admin/inventory/alerts:
+    get:
+      tags: [Admin Inventory]
+      operationId: adminListAlerts
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.read
+      parameters: [{ name: state, in: query, schema: { type: string, enum: [action_needed, ordered, fulfilled] } }]
+      responses: { '200': { description: Alerts, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/StockAlert' } } } } } } } }
+  /admin/inventory/alerts/{id}/transition:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Inventory]
+      operationId: adminTransitionAlert
+      summary: Manual transition limited to action_needed → ordered
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: inventory.write
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [to, incomingPurchaseId], properties: { to: { type: string, const: ordered }, incomingPurchaseId: { type: string } } } } } }
+      responses: { '200': { description: Alert, content: { application/json: { schema: { $ref: '#/components/schemas/StockAlert' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+
+  # ───────────── Admin: orders ─────────────
+  /admin/orders:
+    get:
+      tags: [Admin Orders]
+      operationId: adminListOrders
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.read
+      parameters:
+        - { name: status, in: query, description: csv of order statuses, schema: { type: string } }
+        - { name: paymentStatus, in: query, schema: { type: string } }
+        - { name: b2b, in: query, schema: { type: boolean } }
+        - { name: carrier, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Q'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses: { '200': { description: Orders, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+  /admin/orders/{orderNumber}:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    get:
+      tags: [Admin Orders]
+      operationId: adminGetOrder
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.read
+      responses: { '200': { description: Order with allowedTransitions, content: { application/json: { schema: { $ref: '#/components/schemas/OrderAdmin' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /admin/orders/{orderNumber}/transitions:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    post:
+      tags: [Admin Orders]
+      operationId: adminTransitionOrder
+      summary: 🔁 placed→processing, processing→packed, shipped→delivered (manual needs note). Shipping uses /shipments
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [to], properties: { to: { type: string, enum: [processing, packed, delivered] }, note: { type: string } } } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/OrderAdmin' } } } }, '409': { description: invalid_transition (details.allowed), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
+  /admin/orders/{orderNumber}/cancel:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    post:
+      tags: [Admin Orders]
+      operationId: adminCancelOrder
+      summary: 🔁 Cancel from placed/processing/packed; releases stock; refunds if paid
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
+      responses: { '200': { description: Cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/OrderAdmin' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/orders/{orderNumber}/shipments:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    post:
+      tags: [Admin Orders]
+      operationId: adminCreateShipment
+      summary: 🔁 Create DTDC shipment (packed → shipped)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [packages], properties: { packages: { type: array, minItems: 1, items: { type: object, required: [weightGrams], properties: { weightGrams: { type: integer, minimum: 1 }, lines: { type: array, items: { type: object, properties: { orderLineId: { type: string }, quantity: { type: integer } } } } } } } } } } } }
+      responses: { '201': { description: Shipment, content: { application/json: { schema: { $ref: '#/components/schemas/Shipment' } } } }, '409': { $ref: '#/components/responses/Conflict' }, '502': { $ref: '#/components/responses/Error' } }
+  /admin/orders/{orderNumber}/shipments/{id}/label:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }, { $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Admin Orders]
+      operationId: adminShipmentLabel
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.read
+      responses: { '200': { description: Label PDF, content: { application/pdf: { schema: { type: string, format: binary } } } } }
+  /admin/orders/{orderNumber}/shipments/{id}/refresh:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }, { $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Orders]
+      operationId: adminRefreshShipment
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.write
+      responses: { '200': { description: Shipment, content: { application/json: { schema: { $ref: '#/components/schemas/Shipment' } } } } }
+  /admin/orders/{orderNumber}/shipments/{id}/mark:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }, { $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Orders]
+      operationId: adminMarkShipment
+      summary: Manual delivered/rto fallback (note required)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.write
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status, note], properties: { status: { type: string, enum: [delivered, rto] }, note: { type: string } } } } } }
+      responses: { '200': { description: Shipment, content: { application/json: { schema: { $ref: '#/components/schemas/Shipment' } } } } }
+  /admin/orders/{orderNumber}/invoice:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    get:
+      tags: [Admin Orders]
+      operationId: adminGetInvoice
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.read
+      parameters: [{ name: format, in: query, schema: { type: string, enum: [pdf, json], default: pdf } }]
+      responses:
+        '200':
+          description: Invoice
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            application/json: { schema: { $ref: '#/components/schemas/Invoice' } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Admin Orders]
+      operationId: adminIssueInvoice
+      summary: 🔁 Issue invoice (normally automatic at packed); immutable
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      responses: { '201': { description: Issued, content: { application/json: { schema: { $ref: '#/components/schemas/Invoice' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/orders/{orderNumber}/payments:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    get:
+      tags: [Admin Orders]
+      operationId: adminListOrderPayments
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.read
+      responses: { '200': { description: Attempts, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Payment' } } } } } } } }
+  /admin/orders/{orderNumber}/payments/{paymentId}/reconcile:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }, { name: paymentId, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [Admin Orders]
+      operationId: adminReconcilePayment
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.write
+      responses: { '200': { description: Payment, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } } }
+  /admin/orders/{orderNumber}/refunds:
+    parameters: [{ $ref: '#/components/parameters/OrderNumber' }]
+    post:
+      tags: [Admin Orders]
+      operationId: adminCreateRefund
+      summary: 🔁 Refund a cancelled paid order via Razorpay
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [amountPaise, reason], properties: { amountPaise: { type: integer, minimum: 1 }, reason: { type: string } } } } } }
+      responses: { '201': { description: Refund created, content: { application/json: { schema: { type: object, additionalProperties: true } } } }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/Validation' } }
+
+  # ───────────── Admin: replacements ─────────────
+  /admin/replacements:
+    get:
+      tags: [Admin Replacements]
+      operationId: adminListReplacements
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.read
+      parameters: [{ name: status, in: query, schema: { $ref: '#/components/schemas/ReplacementStatus' } }, { $ref: '#/components/parameters/Q' }, { $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }, { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' }]
+      responses: { '200': { description: Requests, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ReplacementAdmin' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+  /admin/replacements/{reference}:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    get:
+      tags: [Admin Replacements]
+      operationId: adminGetReplacement
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.read
+      responses: { '200': { description: Request, content: { application/json: { schema: { $ref: '#/components/schemas/ReplacementAdmin' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /admin/replacements/{reference}/request-information:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    post:
+      tags: [Admin Replacements]
+      operationId: adminReplacementRequestInfo
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.write
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [message], properties: { message: { type: string } } } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/ReplacementAdmin' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/replacements/{reference}/approve:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    post:
+      tags: [Admin Replacements]
+      operationId: adminApproveReplacement
+      summary: 🔁 Approve (reserves a unit, or → stock_waiting)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string } } } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/ReplacementAdmin' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/replacements/{reference}/reject:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    post:
+      tags: [Admin Replacements]
+      operationId: adminRejectReplacement
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, description: Customer-visible } } } } } }
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.write
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/ReplacementAdmin' } } } } }
+  /admin/replacements/{reference}/fulfil:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    post:
+      tags: [Admin Replacements]
+      operationId: adminFulfilReplacement
+      summary: 🔁 Dispatch replacement (ledger replacement_dispatch; no payment)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: orders.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [packages], properties: { packages: { type: array, items: { type: object, properties: { weightGrams: { type: integer } } } } } } } } }
+      responses: { '200': { description: Fulfilled, content: { application/json: { schema: { $ref: '#/components/schemas/ReplacementAdmin' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+
+  # ───────────── Admin: customers / quotes ─────────────
+  /admin/customers:
+    get:
+      tags: [Admin Customers]
+      operationId: adminListCustomers
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: customers.read
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - { name: type, in: query, schema: { type: string, enum: [b2c, b2b] } }
+        - { name: joinedFrom, in: query, schema: { type: string, format: date } }
+        - { name: joinedTo, in: query, schema: { type: string, format: date } }
+        - { name: minSpendPaise, in: query, schema: { type: integer } }
+        - { name: sort, in: query, schema: { type: string, enum: [recent, spend, orders] } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses: { '200': { description: Customers, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/CustomerAdmin' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+  /admin/customers/export:
+    get:
+      tags: [Admin Customers]
+      operationId: adminExportCustomers
+      summary: CSV with PII (Owner/Admin only, audited)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: customers.read
+      responses: { '200': { description: CSV, content: { text/csv: { schema: { type: string } } } }, '403': { $ref: '#/components/responses/Forbidden' } }
+  /admin/customers/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Admin Customers]
+      operationId: adminGetCustomer
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: customers.read
+      responses: { '200': { description: Customer (audited read), content: { application/json: { schema: { $ref: '#/components/schemas/CustomerAdmin' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /admin/customers/{id}/orders:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Admin Customers]
+      operationId: adminCustomerOrders
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: customers.read
+      responses: { '200': { description: Orders, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } } } } } } } }
+  /admin/quotes:
+    get:
+      tags: [Admin Quotes]
+      operationId: adminListQuotes
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: quotes.read
+      parameters: [{ name: status, in: query, schema: { type: string, enum: [new, quoted, closed] } }, { $ref: '#/components/parameters/Q' }, { $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }, { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' }]
+      responses: { '200': { description: Quotes, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/QuoteAdmin' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+  /admin/quotes/{reference}:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    get:
+      tags: [Admin Quotes]
+      operationId: adminGetQuote
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: quotes.read
+      responses: { '200': { description: Quote, content: { application/json: { schema: { $ref: '#/components/schemas/QuoteAdmin' } } } } }
+  /admin/quotes/{reference}/respond:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    post:
+      tags: [Admin Quotes]
+      operationId: adminRespondQuote
+      summary: 🔁 Send structured quote; emails the customer
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: quotes.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [unitPricePaise, quantity, validUntil], properties: { unitPricePaise: { type: integer, minimum: 1 }, quantity: { type: integer, minimum: 1 }, validUntil: { type: string, format: date }, terms: { type: string } } } } } }
+      responses: { '200': { description: Quoted, content: { application/json: { schema: { $ref: '#/components/schemas/QuoteAdmin' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/quotes/{reference}/close:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    post:
+      tags: [Admin Quotes]
+      operationId: adminCloseQuote
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: quotes.write
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
+      responses: { '200': { description: Closed, content: { application/json: { schema: { $ref: '#/components/schemas/QuoteAdmin' } } } } }
+
+  # ───────────── Admin: marketing ─────────────
+  /admin/deals:
+    get:
+      tags: [Admin Marketing]
+      operationId: adminListDeals
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      parameters: [{ name: state, in: query, schema: { type: string, enum: [scheduled, active, expired, inactive] } }]
+      responses: { '200': { description: Deals, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Deal' } } } } } } } }
+    post:
+      tags: [Admin Marketing]
+      operationId: adminCreateDeal
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DealInput' } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Deal' } } } }, '409': { description: placement_taken, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /admin/deals/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [Admin Marketing]
+      operationId: adminUpdateDeal
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DealInput' } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Deal' } } } }, '412': { $ref: '#/components/responses/PreconditionFailed' } }
+    delete:
+      tags: [Admin Marketing]
+      operationId: adminDeleteDeal
+      summary: Only if never active
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      responses: { '204': { description: Deleted }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/deals/{id}/activate:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Marketing]
+      operationId: adminActivateDeal
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      responses: { '200': { description: Deal, content: { application/json: { schema: { $ref: '#/components/schemas/Deal' } } } } }
+  /admin/deals/{id}/deactivate:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Marketing]
+      operationId: adminDeactivateDeal
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      responses: { '200': { description: Deal, content: { application/json: { schema: { $ref: '#/components/schemas/Deal' } } } } }
+  /admin/coupons:
+    get:
+      tags: [Admin Marketing]
+      operationId: adminListCoupons
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      responses: { '200': { description: Coupons, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Coupon' } } } } } } } }
+    post:
+      tags: [Admin Marketing]
+      operationId: adminCreateCoupon
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CouponInput' } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Coupon' } } } }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/Validation' } }
+  /admin/coupons/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [Admin Marketing]
+      operationId: adminUpdateCoupon
+      summary: Code is immutable once used
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CouponInput' } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Coupon' } } } }, '412': { $ref: '#/components/responses/PreconditionFailed' } }
+  /admin/coupons/{id}/activate:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Marketing]
+      operationId: adminActivateCoupon
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      responses: { '200': { description: Coupon, content: { application/json: { schema: { $ref: '#/components/schemas/Coupon' } } } } }
+  /admin/coupons/{id}/deactivate:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Marketing]
+      operationId: adminDeactivateCoupon
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      responses: { '200': { description: Coupon, content: { application/json: { schema: { $ref: '#/components/schemas/Coupon' } } } } }
+  /admin/coupons/{id}/redemptions:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Admin Marketing]
+      operationId: adminCouponRedemptions
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      parameters: [{ $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' }]
+      responses: { '200': { description: Log, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, additionalProperties: true } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+  /admin/carts/abandoned:
+    get:
+      tags: [Admin Marketing]
+      operationId: adminListAbandonedCarts
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      parameters: [{ name: state, in: query, schema: { type: string, enum: [abandoned, offered, recovered, expired] } }, { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' }]
+      responses: { '200': { description: Carts, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/AbandonedCart' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+  /admin/carts/abandoned/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Admin Marketing]
+      operationId: adminGetAbandonedCart
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      responses: { '200': { description: Cart, content: { application/json: { schema: { $ref: '#/components/schemas/AbandonedCart' } } } } }
+  /admin/carts/abandoned/{id}/offer/preview:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Marketing]
+      operationId: adminPreviewCartOffer
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CartOfferInput' } } } }
+      responses: { '200': { description: Computed preview, content: { application/json: { schema: { type: object, properties: { discountPaise: { type: integer }, discountedTotalPaise: { type: integer }, warnings: { type: array, items: { type: string } } } } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /admin/carts/abandoned/{id}/offer:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Marketing]
+      operationId: adminSendCartOffer
+      summary: 🔁 Make an offer (replaces the console's "Send reminder")
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CartOfferInput' } } } }
+      responses: { '201': { description: Offer created and queued, content: { application/json: { schema: { $ref: '#/components/schemas/CartOffer' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/carts/abandoned/{id}/offer/retry:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Marketing]
+      operationId: adminRetryCartOffer
+      summary: 🔁 Retry a failed notification
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      responses: { '200': { description: Offer, content: { application/json: { schema: { $ref: '#/components/schemas/CartOffer' } } } } }
+  /admin/broadcasts:
+    get:
+      tags: [Admin Marketing]
+      operationId: adminListBroadcasts
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      responses: { '200': { description: History, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Broadcast' } } } } } } } }
+    post:
+      tags: [Admin Marketing]
+      operationId: adminSendBroadcast
+      summary: 🔁 Send now or schedule
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BroadcastInput' } } } }
+      responses: { '201': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/Broadcast' } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /admin/broadcasts/preview:
+    post:
+      tags: [Admin Marketing]
+      operationId: adminPreviewBroadcast
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BroadcastInput' } } } }
+      responses: { '200': { description: Audience size and warnings, content: { application/json: { schema: { type: object, properties: { audienceSize: { type: integer }, rendered: { type: string }, warnings: { type: array, items: { type: string } } } } } } } }
+  /admin/broadcasts/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Admin Marketing]
+      operationId: adminGetBroadcast
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      responses: { '200': { description: Broadcast with metrics, content: { application/json: { schema: { $ref: '#/components/schemas/Broadcast' } } } } }
+  /admin/broadcasts/{id}/cancel:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Marketing]
+      operationId: adminCancelBroadcast
+      summary: Only while scheduled
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: marketing.write
+      responses: { '200': { description: Cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/Broadcast' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+
+  # ───────────── Admin: support ─────────────
+  /admin/tickets:
+    get:
+      tags: [Admin Support]
+      operationId: adminListTickets
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: support.read
+      parameters: [{ name: status, in: query, schema: { type: string, enum: [new, resolved] } }, { name: category, in: query, schema: { type: string } }, { name: assignedTo, in: query, schema: { type: string, description: 'staff id or "me"' } }, { $ref: '#/components/parameters/Q' }, { $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }, { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' }]
+      responses: { '200': { description: Tickets, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Ticket' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+  /admin/tickets/{reference}:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    get:
+      tags: [Admin Support]
+      operationId: adminGetTicket
+      summary: Read-only transcript and minimized order context
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: support.read
+      responses: { '200': { description: Ticket, content: { application/json: { schema: { $ref: '#/components/schemas/TicketDetail' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /admin/tickets/{reference}/notes:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    post:
+      tags: [Admin Support]
+      operationId: adminAddTicketNote
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: support.write
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 4000 } } } } } }
+      responses: { '201': { description: Note, content: { application/json: { schema: { type: object, additionalProperties: true } } } } }
+  /admin/tickets/{reference}/assign:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    post:
+      tags: [Admin Support]
+      operationId: adminAssignTicket
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: support.write
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [staffId], properties: { staffId: { type: [string, 'null'] } } } } } }
+      responses: { '200': { description: Ticket, content: { application/json: { schema: { $ref: '#/components/schemas/Ticket' } } } } }
+  /admin/tickets/{reference}/resolve:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    post:
+      tags: [Admin Support]
+      operationId: adminResolveTicket
+      summary: Resolution note is required
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: support.write
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [resolutionNote], properties: { resolutionNote: { type: string, minLength: 1 } } } } } }
+      responses: { '200': { description: Resolved, content: { application/json: { schema: { $ref: '#/components/schemas/TicketDetail' } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /admin/tickets/{reference}/reopen:
+    parameters: [{ $ref: '#/components/parameters/Reference' }]
+    post:
+      tags: [Admin Support]
+      operationId: adminReopenTicket
+      summary: Owner/Admin only
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: support.write
+      responses: { '200': { description: Reopened, content: { application/json: { schema: { $ref: '#/components/schemas/Ticket' } } } }, '403': { $ref: '#/components/responses/Forbidden' } }
+
+  # ───────────── Admin: knowledge sync (proposed permission) ─────────────
+  /admin/knowledge-sync/preview:
+    get:
+      tags: [Admin Knowledge Sync]
+      operationId: adminKnowledgePreview
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: knowledge_sync.manage
+      responses: { '200': { description: Diff, content: { application/json: { schema: { $ref: '#/components/schemas/KnowledgeSyncPreview' } } } } }
+  /admin/knowledge-sync/jobs:
+    get:
+      tags: [Admin Knowledge Sync]
+      operationId: adminListSyncJobs
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: knowledge_sync.manage
+      responses: { '200': { description: History, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/KnowledgeSyncJob' } } } } } } } }
+    post:
+      tags: [Admin Knowledge Sync]
+      operationId: adminStartSync
+      summary: 🔁 Start a sync of the previewed catalogue version
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: knowledge_sync.manage
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [catalogueVersion], properties: { catalogueVersion: { type: integer } } } } } }
+      responses: { '202': { description: Started, content: { application/json: { schema: { $ref: '#/components/schemas/KnowledgeSyncJob' } } } }, '409': { description: sync_running or catalogue_changed, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } } }
+  /admin/knowledge-sync/jobs/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Admin Knowledge Sync]
+      operationId: adminGetSyncJob
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: knowledge_sync.manage
+      responses: { '200': { description: Job, content: { application/json: { schema: { $ref: '#/components/schemas/KnowledgeSyncJob' } } } } }
+  /admin/knowledge-sync/jobs/{id}/retry:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Knowledge Sync]
+      operationId: adminRetrySyncJob
+      summary: 🔁 Retry failed items only
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: knowledge_sync.manage
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      responses: { '202': { description: Retrying, content: { application/json: { schema: { $ref: '#/components/schemas/KnowledgeSyncJob' } } } } }
+
+  # ───────────── Admin: staff / audit / policies / reviews ─────────────
+  /admin/staff:
+    get:
+      tags: [Admin Staff]
+      operationId: adminListStaff
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: staff.manage
+      parameters: [{ name: state, in: query, schema: { type: string, enum: [invited, active, deactivated] } }, { name: role, in: query, schema: { $ref: '#/components/schemas/StaffRole' } }, { $ref: '#/components/parameters/Q' }]
+      responses: { '200': { description: Staff, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/StaffMember' } } } } } } } }
+  /admin/staff/invitations:
+    post:
+      tags: [Admin Staff]
+      operationId: adminInviteStaff
+      summary: 🔁 Invite (72 h setup link). owner_admin is standalone
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: staff.manage
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StaffInput' } } } }
+      responses: { '201': { description: Invited, content: { application/json: { schema: { $ref: '#/components/schemas/StaffMember' } } } }, '409': { $ref: '#/components/responses/Conflict' }, '422': { $ref: '#/components/responses/Validation' } }
+  /admin/staff/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch:
+      tags: [Admin Staff]
+      operationId: adminUpdateStaff
+      summary: Role changes revoke that user's sessions
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: staff.manage
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { fullName: { type: string }, roles: { type: array, items: { $ref: '#/components/schemas/StaffRole' } } } } } } }
+      responses: { '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/StaffMember' } } } }, '412': { $ref: '#/components/responses/PreconditionFailed' } }
+  /admin/staff/{id}/resend-invitation:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Staff]
+      operationId: adminResendInvitation
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: staff.manage
+      responses: { '204': { description: New link sent; old invalidated } }
+  /admin/staff/{id}/deactivate:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Staff]
+      operationId: adminDeactivateStaff
+      summary: Revokes all sessions; 409 last_owner / cannot deactivate self
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: staff.manage
+      responses: { '200': { description: Deactivated, content: { application/json: { schema: { $ref: '#/components/schemas/StaffMember' } } } }, '409': { $ref: '#/components/responses/Conflict' } }
+  /admin/staff/{id}/activate:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Staff]
+      operationId: adminActivateStaff
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: staff.manage
+      responses: { '200': { description: Activated, content: { application/json: { schema: { $ref: '#/components/schemas/StaffMember' } } } } }
+  /admin/staff/{id}/reset-password:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Staff]
+      operationId: adminResetStaffPassword
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: staff.manage
+      responses: { '204': { description: Reset link sent } }
+  /admin/audit:
+    get:
+      tags: [Admin Audit]
+      operationId: adminSearchAudit
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: audit.read
+      parameters:
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: module, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: entityType, in: query, schema: { type: string } }
+        - { name: entityId, in: query, schema: { type: string } }
+        - { name: outcome, in: query, schema: { type: string, enum: [success, failed] } }
+        - $ref: '#/components/parameters/Q'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses: { '200': { description: Events (append-only), content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+  /admin/audit/export:
+    get:
+      tags: [Admin Audit]
+      operationId: adminExportAudit
+      summary: CSV (itself audited)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: audit.read
+      parameters: [{ $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }]
+      responses: { '200': { description: CSV, content: { text/csv: { schema: { type: string } } } } }
+  /admin/audit/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Admin Audit]
+      operationId: adminGetAuditEvent
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: audit.read
+      responses: { '200': { description: Event with before/after diff, content: { application/json: { schema: { $ref: '#/components/schemas/AuditEvent' } } } }, '404': { $ref: '#/components/responses/NotFound' } }
+  /admin/policies:
+    get:
+      tags: [Admin Policies]
+      operationId: adminListPolicies
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: policies.write
+      responses: { '200': { description: Policies with published and draft state, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, additionalProperties: true } } } } } } } }
+  /admin/policies/{key}:
+    parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [Admin Policies]
+      operationId: adminGetPolicy
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: policies.write
+      responses: { '200': { description: Draft and versions, content: { application/json: { schema: { type: object, additionalProperties: true } } } } }
+  /admin/policies/{key}/draft:
+    parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+    put:
+      tags: [Admin Policies]
+      operationId: adminSavePolicyDraft
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: policies.write
+      parameters: [{ $ref: '#/components/parameters/IfMatch' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [title], properties: { title: { type: string }, summary: { type: string }, points: { type: array, items: { type: string } } } } } } }
+      responses: { '200': { description: Saved, content: { application/json: { schema: { type: object, additionalProperties: true } } } }, '412': { $ref: '#/components/responses/PreconditionFailed' } }
+  /admin/policies/{key}/publish:
+    parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [Admin Policies]
+      operationId: adminPublishPolicy
+      summary: Publishes a new immutable version
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: policies.write
+      responses: { '200': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/Policy' } } } } }
+  /admin/policies/{key}/versions:
+    parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [Admin Policies]
+      operationId: adminPolicyVersions
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: policies.write
+      responses: { '200': { description: History, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Policy' } } } } } } } }
+  /admin/reviews:
+    get:
+      tags: [Admin Reviews]
+      operationId: adminListReviews
+      summary: Moderation queue (proposed)
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: reviews.moderate
+      parameters: [{ name: status, in: query, schema: { type: string, enum: [pending, published, rejected] } }, { name: productId, in: query, schema: { type: string } }, { $ref: '#/components/parameters/Limit' }, { $ref: '#/components/parameters/Cursor' }]
+      responses: { '200': { description: Reviews, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Review' } }, page: { $ref: '#/components/schemas/Page' } } } } } } }
+  /admin/reviews/{id}/publish:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Reviews]
+      operationId: adminPublishReview
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: reviews.moderate
+      responses: { '200': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } } }
+  /admin/reviews/{id}/reject:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Reviews]
+      operationId: adminRejectReview
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: reviews.moderate
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
+      responses: { '200': { description: Rejected, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } } }
+  /admin/reviews/{id}/unpublish:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Admin Reviews]
+      operationId: adminUnpublishReview
+      security: [{ staffCookie: [] }, { bearer: [] }]
+      x-permission: reviews.moderate
+      responses: { '200': { description: Unpublished, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } } }
+
+components:
+  securitySchemes:
+    customerCookie: { type: apiKey, in: cookie, name: zp_session, description: Customer session cookie (web); mutating calls also need X-CSRF-Token. }
+    staffCookie: { type: apiKey, in: cookie, name: zp_staff_session, description: Staff session cookie (admin web); mutating calls also need X-CSRF-Token. }
+    bearer: { type: http, scheme: bearer, description: Opaque session token for native clients (send X-Client mobile). Proposed. }
+    guestCart: { type: apiKey, in: cookie, name: zp_cart, description: Opaque guest cart cookie. }
+    razorpaySignature: { type: apiKey, in: header, name: X-Razorpay-Signature, description: HMAC-SHA256 of the raw body. }
+    webhookKey: { type: apiKey, in: header, name: X-AeroPartHub-Webhook-Key, description: Shared secret for DTDC and notification providers. }
+
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string } }
+    IdOrSlug: { name: idOrSlug, in: path, required: true, schema: { type: string } }
+    ProductId: { name: productId, in: path, required: true, schema: { type: string } }
+    OrderNumber: { name: orderNumber, in: path, required: true, description: 'Human order number (ZP-…) or ord_ id', schema: { type: string } }
+    Reference: { name: reference, in: path, required: true, description: 'Human reference (RR-…, BQ-…, TKT-…)', schema: { type: string } }
+    StorefrontType: { name: type, in: path, required: true, schema: { type: string, enum: [hero, home_categories] } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
+    Q: { name: q, in: query, schema: { type: string } }
+    From: { name: from, in: query, description: Asia/Kolkata business date (inclusive), schema: { type: string, format: date } }
+    To: { name: to, in: query, schema: { type: string, format: date } }
+    Period: { name: period, in: query, schema: { type: string, enum: [today, 7d, 30d, month, quarter, fy] } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, description: 'Same key + same body replays the original response; same key + different body → 409 idempotency_conflict.', schema: { type: string, minLength: 8, maxLength: 128 } }
+    IfMatch: { name: If-Match, in: header, required: true, description: ETag/version of the record being edited. 412 if stale, 428 if missing., schema: { type: string } }
+
+  responses:
+    Error: { description: Error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    BadRequest: { description: Malformed or invalid request, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Unauthorized: { description: Not authenticated, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: Authenticated but not permitted (details.required names the permission), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: Not found (also used for resources owned by someone else), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Conflict: { description: State conflict (stock, transition, duplicate, idempotency), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    PreconditionFailed: { description: Stale If-Match version, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Validation: { description: 'Business or field validation failed (details array, one entry per field)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    TooManyRequests: { description: Rate limited, headers: { Retry-After: { schema: { type: integer } } }, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Session: { description: Session, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
+    Cart: { description: Cart (server totals only), content: { application/json: { schema: { $ref: '#/components/schemas/Cart' } } } }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code: { type: string, examples: [stock_unavailable] }
+            message: { type: string }
+            messageKey: { type: string }
+            requestId: { type: string }
+            details:
+              type: array
+              items: { type: object, properties: { field: { type: string }, code: { type: string }, message: { type: string } }, additionalProperties: true }
+    Page:
+      type: object
+      properties:
+        limit: { type: integer }
+        nextCursor: { type: [string, 'null'] }
+        hasMore: { type: boolean }
+        total: { type: integer }
+        totalIsEstimate: { type: boolean }
+    Paise: { type: integer, minimum: 0, description: Integer paise (₹1 = 100) }
+    AvailabilityState: { type: string, enum: [in_stock, low_stock, out_of_stock, pre_order] }
+    Publication: { type: string, enum: [draft, on_sale, stopped] }
+    OrderStatus: { type: string, enum: [placed, processing, packed, shipped, delivered, cancelled] }
+    PaymentStatus: { type: string, enum: [created, pending, paid, failed, expired] }
+    ReplacementStatus: { type: string, enum: [requested, information_needed, approved, rejected, stock_waiting, fulfilled] }
+    ReplacementReason: { type: string, enum: [damaged_on_arrival, product_fault, wrong_item, other_eligible] }
+    StaffRole: { type: string, enum: [owner_admin, inventory_manager, order_manager, support] }
+
+    StaffRef:
+      type: object
+      properties: { id: { type: string }, name: { type: string }, email: { type: string, format: email } }
+    MediaRef:
+      type: object
+      properties:
+        id: { type: string }
+        url: { type: string, format: uri }
+        alt: { type: string }
+        variants: { type: object, additionalProperties: { type: string } }
+        width: { type: integer }
+        height: { type: integer }
+        isPrimary: { type: boolean }
+        sortOrder: { type: integer }
+    Address:
+      type: object
+      properties:
+        id: { type: string }
+        recipient: { type: string }
+        phone: { type: string }
+        line1: { type: string }
+        line2: { type: string }
+        city: { type: string }
+        state: { type: string }
+        stateCode: { type: string }
+        postalCode: { type: string, pattern: '^[0-9]{6}$' }
+        type: { type: string, enum: [home, office, warehouse, other] }
+        isDefault: { type: boolean }
+    AddressInput:
+      type: object
+      required: [recipient, phone, line1, city, state, postalCode]
+      properties:
+        recipient: { type: string }
+        phone: { type: string }
+        line1: { type: string }
+        line2: { type: string }
+        city: { type: string }
+        state: { type: string }
+        postalCode: { type: string, pattern: '^[0-9]{6}$' }
+        type: { type: string, enum: [home, office, warehouse, other] }
+        isDefault: { type: boolean }
+
+    OtpChallenge:
+      type: object
+      properties:
+        challengeId: { type: string }
+        channel: { type: string, enum: [email, sms, whatsapp] }
+        maskedRecipient: { type: string }
+        expiresAt: { type: string, format: date-time }
+        resendAvailableAt: { type: string, format: date-time }
+    CustomerUser:
+      type: object
+      properties:
+        id: { type: string }
+        fullName: { type: string }
+        email: { type: string, format: email }
+        emailVerified: { type: boolean }
+        phone: { type: string }
+        phoneVerified: { type: boolean }
+        alternatePhone: { type: string }
+        accountType: { type: string, enum: [b2c, b2b] }
+        gstin: { type: [string, 'null'] }
+        memberSince: { type: string, format: date-time }
+        preferences: { type: object, properties: { notificationChannel: { type: string, enum: [whatsapp, email] } } }
+        avatarUrl: { type: [string, 'null'] }
+    StaffUser:
+      type: object
+      properties:
+        id: { type: string }
+        fullName: { type: string }
+        email: { type: string, format: email }
+        roles: { type: array, items: { $ref: '#/components/schemas/StaffRole' } }
+        permissions: { type: array, items: { type: string }, description: Informational; server never trusts it back. }
+    Session:
+      type: object
+      properties:
+        realm: { type: string, enum: [customer, staff] }
+        csrfToken: { type: string, description: Cookie clients only }
+        token: { type: string, description: Native clients only; shown once }
+        expiresAt: { type: string, format: date-time }
+        user: { oneOf: [{ $ref: '#/components/schemas/CustomerUser' }, { $ref: '#/components/schemas/StaffUser' }] }
+
+    Price:
+      type: object
+      properties:
+        sellingPaise: { $ref: '#/components/schemas/Paise' }
+        mrpPaise: { $ref: '#/components/schemas/Paise' }
+        discountPercent: { type: number }
+        taxInclusive: { type: boolean }
+        gstRatePercent: { type: number }
+        activeDeal: { type: object, properties: { dealId: { type: string }, name: { type: string }, endsAt: { type: string, format: date-time } } }
+    Availability:
+      type: object
+      properties:
+        state: { $ref: '#/components/schemas/AvailabilityState' }
+        available: { type: integer }
+        expectedAvailableOn: { type: [string, 'null'], format: date }
+    SpecValue:
+      type: object
+      properties: { key: { type: string }, label: { type: string }, value: { type: string }, numeric: { type: number }, unit: { type: string } }
+    SpecField:
+      type: object
+      required: [key, label, type]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        type: { type: string, enum: [numeric, enum, text] }
+        unit: { type: string }
+        required: { type: boolean }
+        filterable: { type: boolean }
+        sortOrder: { type: integer }
+    ProductSummary:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        sku: { type: string }
+        name: { type: string }
+        brand: { type: object, properties: { id: { type: string }, name: { type: string } } }
+        category: { type: object, properties: { id: { type: string }, name: { type: string }, slug: { type: string }, path: { type: array, items: { type: string } } } }
+        primaryImage: { $ref: '#/components/schemas/MediaRef' }
+        price: { $ref: '#/components/schemas/Price' }
+        rating: { type: object, properties: { average: { type: number }, count: { type: integer } } }
+        availability: { $ref: '#/components/schemas/Availability' }
+        badges: { type: array, items: { type: string, enum: [best_seller, pre_order, deal, new] } }
+        specHighlights: { type: array, items: { $ref: '#/components/schemas/SpecValue' } }
+    ProductDetail:
+      allOf:
+        - $ref: '#/components/schemas/ProductSummary'
+        - type: object
+          properties:
+            description: { type: string }
+            useCase: { type: string }
+            modelNumber: { type: string }
+            mpn: { type: string }
+            images: { type: array, items: { $ref: '#/components/schemas/MediaRef' } }
+            specs: { type: array, items: { $ref: '#/components/schemas/SpecValue' } }
+            complianceNotes: { type: string }
+            hsn: { type: string }
+            replacementWindowDays: { type: integer }
+            taxBreakdown: { type: object, additionalProperties: true }
+            relatedProductIds: { type: array, items: { type: string } }
+            bulkPriceTiers: { type: array, items: { type: object, properties: { minQuantity: { type: integer }, discountType: { type: string }, value: { type: number } } } }
+            canonicalUrl: { type: string, format: uri }
+    ProductAdmin:
+      allOf:
+        - $ref: '#/components/schemas/ProductDetail'
+        - type: object
+          properties:
+            publication: { $ref: '#/components/schemas/Publication' }
+            costPaise: { $ref: '#/components/schemas/Paise' }
+            bestSeller: { type: boolean }
+            preOrder: { type: boolean }
+            preOrderExpectedOn: { type: [string, 'null'], format: date }
+            inventory: { type: object, properties: { onHand: { type: integer }, reserved: { type: integer }, available: { type: integer }, threshold: { type: integer } } }
+            readiness: { type: object, properties: { canStartSale: { type: boolean }, missing: { type: array, items: { type: string } } } }
+            version: { type: integer }
+            updatedBy: { $ref: '#/components/schemas/StaffRef' }
+            updatedAt: { type: string, format: date-time }
+    ProductInput:
+      type: object
+      properties:
+        name: { type: string }
+        sku: { type: string }
+        brandId: { type: string }
+        categoryId: { type: string }
+        modelNumber: { type: string }
+        mpn: { type: string }
+        description: { type: string }
+        useCase: { type: string }
+        specs: { type: object, additionalProperties: { type: string } }
+        sellingPaise: { $ref: '#/components/schemas/Paise' }
+        mrpPaise: { $ref: '#/components/schemas/Paise' }
+        costPaise: { $ref: '#/components/schemas/Paise' }
+        gstRatePercent: { type: number }
+        hsn: { type: string }
+        replacementWindowDays: { type: integer }
+        bestSeller: { type: boolean }
+        preOrder: { type: boolean }
+        preOrderExpectedOn: { type: [string, 'null'], format: date }
+        complianceNotes: { type: string }
+        bulkPriceTiers: { type: array, items: { type: object } }
+        relatedProductIds: { type: array, items: { type: string } }
+        openingStock: { type: integer, minimum: 0, description: Create only; written as a ledger receipt }
+    Category:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        image: { $ref: '#/components/schemas/MediaRef' }
+        sortOrder: { type: integer }
+        enabled: { type: boolean }
+        parentId: { type: [string, 'null'] }
+        children: { type: array, items: { $ref: '#/components/schemas/Category' } }
+        specFields: { type: array, items: { $ref: '#/components/schemas/SpecField' } }
+    Brand:
+      type: object
+      properties: { id: { type: string }, name: { type: string }, enabled: { type: boolean }, productCount: { type: integer }, updatedAt: { type: string, format: date-time } }
+    Facets:
+      type: object
+      properties:
+        categories: { type: array, items: { type: object } }
+        brands: { type: array, items: { type: object } }
+        availability: { type: array, items: { type: object } }
+        price: { type: object, properties: { minPaise: { type: integer }, maxPaise: { type: integer } } }
+        specs: { type: array, items: { type: object, additionalProperties: true } }
+    Review:
+      type: object
+      properties:
+        id: { type: string }
+        author: { type: object, properties: { displayName: { type: string }, initials: { type: string } } }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        title: { type: string }
+        body: { type: string }
+        verifiedPurchase: { type: boolean }
+        status: { type: string, enum: [pending, published, rejected] }
+        createdAt: { type: string, format: date-time }
+        media: { type: array, items: { type: object } }
+    ReviewEligibility:
+      type: object
+      properties: { orderNumber: { type: string }, orderLineId: { type: string }, product: { $ref: '#/components/schemas/ProductSummary' }, deliveredAt: { type: string, format: date-time } }
+
+    HeroCard:
+      type: object
+      properties:
+        id: { type: string }
+        eyebrow: { type: string }
+        headline: { type: string }
+        accent: { type: string }
+        description: { type: string }
+        ctaLabel: { type: string }
+        destination: { type: object, properties: { type: { type: string, enum: [all, deals, category, product, url] }, value: { type: string } } }
+        image: { $ref: '#/components/schemas/MediaRef' }
+        cardTemplate: { type: string }
+        enabled: { type: boolean }
+        sortOrder: { type: integer }
+    HeroConfig:
+      type: object
+      properties: { sectionTemplate: { type: string }, cards: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/HeroCard' } } }
+    HomeCategoryTile:
+      type: object
+      properties:
+        id: { type: string }
+        categoryId: { type: string }
+        label: { type: string }
+        image: { $ref: '#/components/schemas/MediaRef' }
+        destination: { type: object, additionalProperties: true }
+        enabled: { type: boolean }
+        sortOrder: { type: integer }
+    DealPublic:
+      type: object
+      properties: { id: { type: string }, name: { type: string }, placement: { type: string }, discountType: { type: string }, value: { type: number }, endsAt: { type: string, format: date-time } }
+    StorefrontHome:
+      type: object
+      properties:
+        version: { type: integer }
+        hero: { $ref: '#/components/schemas/HeroConfig' }
+        categories: { type: array, items: { $ref: '#/components/schemas/HomeCategoryTile' } }
+        todaysDeal: { type: [object, 'null'], properties: { deal: { $ref: '#/components/schemas/DealPublic' }, product: { $ref: '#/components/schemas/ProductSummary' } } }
+        weekDeals: { type: array, items: { type: object, properties: { deal: { $ref: '#/components/schemas/DealPublic' }, product: { $ref: '#/components/schemas/ProductSummary' } } } }
+        benefits: { type: array, items: { type: object, properties: { icon: { type: string }, title: { type: string }, text: { type: string } } } }
+    StorefrontDraft:
+      type: object
+      properties:
+        type: { type: string, enum: [hero, home_categories] }
+        version: { type: integer }
+        content: { oneOf: [{ $ref: '#/components/schemas/HeroConfig' }, { type: array, items: { $ref: '#/components/schemas/HomeCategoryTile' } }] }
+        editedBy: { $ref: '#/components/schemas/StaffRef' }
+        updatedAt: { type: string, format: date-time }
+        activeVersion: { type: integer }
+        differsFromActive: { type: boolean }
+    Policy:
+      type: object
+      properties: { key: { type: string }, title: { type: string }, summary: { type: string }, points: { type: array, items: { type: string } }, version: { type: integer }, publishedAt: { type: string, format: date-time } }
+
+    CartLine:
+      type: object
+      properties: { id: { type: string }, product: { $ref: '#/components/schemas/ProductSummary' }, quantity: { type: integer }, unitPaise: { $ref: '#/components/schemas/Paise' }, linePaise: { $ref: '#/components/schemas/Paise' }, maxQuantity: { type: integer } }
+    Cart:
+      type: object
+      properties:
+        id: { type: string }
+        items: { type: array, items: { $ref: '#/components/schemas/CartLine' } }
+        coupon: { type: [object, 'null'], properties: { code: { type: string }, applied: { type: boolean } } }
+        totals: { type: object, properties: { itemCount: { type: integer }, subtotalPaise: { type: integer }, discountPaise: { type: integer }, shippingPaise: { type: integer }, taxPaise: { type: integer }, totalPaise: { type: integer }, freeShippingRemainingPaise: { type: integer } } }
+        warnings: { type: array, items: { type: object, properties: { lineId: { type: string }, code: { type: string }, message: { type: string }, available: { type: integer } } } }
+        updatedAt: { type: string, format: date-time }
+    Serviceability:
+      type: object
+      properties: { postalCode: { type: string }, serviceable: { type: boolean }, city: { type: string }, state: { type: string }, etaDays: { type: object, properties: { min: { type: integer }, max: { type: integer } } }, shippingPaise: { type: integer } }
+    CheckoutPreview:
+      type: object
+      properties:
+        lines: { type: array, items: { type: object, additionalProperties: true } }
+        supply: { type: string, enum: [intra_state, inter_state] }
+        subtotalPaise: { type: integer }
+        discountPaise: { type: integer }
+        shippingPaise: { type: integer }
+        taxPaise: { type: integer }
+        totalPaise: { type: integer }
+        shipping: { type: object, additionalProperties: true }
+        b2b: { type: boolean }
+        previewToken: { type: string }
+        expiresAt: { type: string, format: date-time }
+    CartOffer:
+      type: object
+      properties:
+        id: { type: string }
+        abandonedCartId: { type: string }
+        discountType: { type: string, enum: [percentage, amount] }
+        value: { type: number }
+        discountPaise: { type: integer }
+        discountedTotalPaise: { type: integer }
+        expiresAt: { type: string, format: date-time }
+        state: { type: string, enum: [queued, sent, failed, expired, redeemed] }
+        notification: { type: object, additionalProperties: true }
+    CartOfferInput:
+      type: object
+      required: [discountType, value]
+      properties: { discountType: { type: string, enum: [percentage, amount] }, value: { type: number, exclusiveMinimum: 0 }, expiresInHours: { type: integer, default: 72 } }
+
+    OrderSummary:
+      type: object
+      properties:
+        id: { type: string }
+        orderNumber: { type: string, examples: [ZP-240831] }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+        placedAt: { type: string, format: date-time }
+        totalPaise: { type: integer }
+        itemCount: { type: integer }
+        b2b: { type: boolean }
+        thumbnail: { $ref: '#/components/schemas/MediaRef' }
+        headline: { type: string }
+        tracking: { type: [object, 'null'], additionalProperties: true }
+    OrderDetail:
+      allOf:
+        - $ref: '#/components/schemas/OrderSummary'
+        - type: object
+          properties:
+            lines: { type: array, items: { type: object, additionalProperties: true } }
+            totals: { type: object, additionalProperties: true }
+            shippingAddress: { $ref: '#/components/schemas/Address' }
+            billingAddress: { $ref: '#/components/schemas/Address' }
+            gstin: { type: [string, 'null'] }
+            payment: { $ref: '#/components/schemas/Payment' }
+            shipments: { type: array, items: { $ref: '#/components/schemas/Shipment' } }
+            timeline: { type: array, items: { type: object, additionalProperties: true } }
+            invoice: { type: [object, 'null'], additionalProperties: true }
+            replacementRequests: { type: array, items: { $ref: '#/components/schemas/ReplacementRequest' } }
+            supportTicketRef: { type: [string, 'null'] }
+    OrderAdmin:
+      allOf:
+        - $ref: '#/components/schemas/OrderDetail'
+        - type: object
+          properties:
+            customer: { type: object, additionalProperties: true }
+            payments: { type: array, items: { $ref: '#/components/schemas/Payment' } }
+            events: { type: array, items: { type: object, additionalProperties: true } }
+            allowedTransitions: { type: array, items: { $ref: '#/components/schemas/OrderStatus' } }
+            version: { type: integer }
+    Payment:
+      type: object
+      properties:
+        id: { type: string }
+        orderId: { type: string }
+        provider: { type: string, const: razorpay }
+        providerOrderId: { type: string }
+        providerPaymentId: { type: [string, 'null'] }
+        amountPaise: { type: integer }
+        currency: { type: string, const: INR }
+        status: { $ref: '#/components/schemas/PaymentStatus' }
+        method: { type: [string, 'null'] }
+        failureCode: { type: [string, 'null'] }
+        attempt: { type: integer }
+        retryUntil: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    PaymentSession:
+      type: object
+      properties: { paymentId: { type: string }, provider: { type: string }, keyId: { type: string }, providerOrderId: { type: string }, amountPaise: { type: integer }, currency: { type: string }, prefill: { type: object, additionalProperties: { type: string } } }
+    Shipment:
+      type: object
+      properties:
+        id: { type: string }
+        orderId: { type: string }
+        carrier: { type: string, const: dtdc }
+        awb: { type: string }
+        trackingUrl: { type: string, format: uri }
+        status: { type: string, enum: [created, picked_up, in_transit, out_for_delivery, delivered, exception, rto] }
+        packages: { type: array, items: { type: object, additionalProperties: true } }
+        events: { type: array, items: { type: object, properties: { id: { type: string }, status: { type: string }, location: { type: string }, at: { type: string, format: date-time } } } }
+        estimatedDeliveryOn: { type: [string, 'null'], format: date }
+    Invoice:
+      type: object
+      description: Immutable after issue; built from the order snapshot.
+      properties:
+        number: { type: string }
+        orderId: { type: string }
+        issuedAt: { type: string, format: date-time }
+        seller: { type: object, additionalProperties: true }
+        buyer: { type: object, additionalProperties: true }
+        supply: { type: string, enum: [intra_state, inter_state] }
+        lines: { type: array, items: { type: object, additionalProperties: true } }
+        totals: { type: object, additionalProperties: true }
+        documentUrl: { type: string }
+
+    ReplacementRequest:
+      type: object
+      properties:
+        id: { type: string }
+        reference: { type: string, examples: [RR-483920] }
+        orderNumber: { type: string }
+        orderLineId: { type: string }
+        productName: { type: string }
+        reason: { $ref: '#/components/schemas/ReplacementReason' }
+        description: { type: string }
+        media: { type: array, items: { type: object } }
+        status: { $ref: '#/components/schemas/ReplacementStatus' }
+        customerMessage: { type: [string, 'null'] }
+        replacementOrderNumber: { type: [string, 'null'] }
+        submittedAt: { type: string, format: date-time }
+        decidedAt: { type: [string, 'null'], format: date-time }
+    ReplacementAdmin:
+      allOf:
+        - $ref: '#/components/schemas/ReplacementRequest'
+        - type: object
+          properties: { internalNote: { type: string }, reviewedBy: { $ref: '#/components/schemas/StaffRef' }, customer: { type: object, additionalProperties: true }, originalOrder: { $ref: '#/components/schemas/OrderSummary' }, invoiceNumber: { type: string } }
+
+    InventoryItem:
+      type: object
+      properties: { productId: { type: string }, sku: { type: string }, name: { type: string }, onHand: { type: integer }, reserved: { type: integer }, available: { type: integer }, threshold: { type: integer }, state: { type: string, enum: [in_stock, low_stock, out_of_stock] }, openAlertId: { type: [string, 'null'] }, incomingQuantity: { type: integer }, version: { type: integer } }
+    LedgerEntry:
+      type: object
+      properties:
+        id: { type: string }
+        productId: { type: string }
+        type: { type: string, enum: [receipt, reservation, reservation_release, adjustment, replacement_dispatch, correction] }
+        delta: { type: integer }
+        balanceAfter: { type: integer }
+        reference: { type: object, additionalProperties: true }
+        reason: { type: string }
+        actor: { oneOf: [{ $ref: '#/components/schemas/StaffRef' }, { type: string, const: system }] }
+        at: { type: string, format: date-time }
+    IncomingPurchase:
+      type: object
+      properties: { id: { type: string }, reference: { type: string }, productId: { type: string }, sku: { type: string }, quantityOrdered: { type: integer }, expectedArrivalOn: { type: string, format: date }, status: { type: string, enum: [ordered, received, cancelled] }, alertId: { type: [string, 'null'] }, receivedAt: { type: [string, 'null'], format: date-time }, supplier: { type: string } }
+    StockAlert:
+      type: object
+      properties: { id: { type: string }, productId: { type: string }, state: { type: string, enum: [action_needed, ordered, fulfilled] }, thresholdSnapshot: { type: integer }, availableSnapshot: { type: integer }, incomingPurchaseId: { type: [string, 'null'] }, openedAt: { type: string, format: date-time }, fulfilledAt: { type: [string, 'null'], format: date-time } }
+    ImportPreview:
+      type: object
+      properties:
+        previewId: { type: string }
+        expiresAt: { type: string, format: date-time }
+        summary: { type: object, properties: { rows: { type: integer }, valid: { type: integer }, invalid: { type: integer }, creates: { type: integer }, updates: { type: integer } } }
+        rows: { type: array, items: { type: object, properties: { row: { type: integer }, action: { type: string }, sku: { type: string }, errors: { type: array, items: { type: object, additionalProperties: true } } } } }
+
+    Deal:
+      type: object
+      properties: { id: { type: string }, name: { type: string }, placement: { type: string, enum: [todays_deal, week_deal, other] }, productId: { type: string }, sku: { type: string }, discountType: { type: string, enum: [percentage, amount] }, value: { type: number }, startsAt: { type: string, format: date-time }, endsAt: { type: string, format: date-time }, state: { type: string, enum: [scheduled, active, expired, inactive] }, version: { type: integer } }
+    DealInput:
+      type: object
+      required: [name, placement, productId, discountType, value, startsAt, endsAt]
+      properties: { name: { type: string }, placement: { type: string, enum: [todays_deal, week_deal, other] }, productId: { type: string }, discountType: { type: string, enum: [percentage, amount] }, value: { type: number, exclusiveMinimum: 0 }, startsAt: { type: string, format: date-time }, endsAt: { type: string, format: date-time }, force: { type: boolean, description: Owner confirmation to allow price below cost } }
+    Coupon:
+      type: object
+      properties: { id: { type: string }, code: { type: string }, discountType: { type: string, enum: [percentage, amount] }, value: { type: number }, minOrderPaise: { type: integer }, usageLimit: { type: integer }, perCustomerLimit: { type: integer }, usedCount: { type: integer }, expiresOn: { type: string, format: date }, eligibility: { type: object, properties: { categoryIds: { type: array, items: { type: string } }, productIds: { type: array, items: { type: string } } } }, active: { type: boolean }, version: { type: integer } }
+    CouponInput:
+      type: object
+      required: [code, discountType, value]
+      properties: { code: { type: string, pattern: '^[A-Z0-9_-]{4,20}$' }, discountType: { type: string, enum: [percentage, amount] }, value: { type: number, exclusiveMinimum: 0 }, minOrderPaise: { type: integer, minimum: 0 }, usageLimit: { type: integer, minimum: 1 }, perCustomerLimit: { type: integer, minimum: 1 }, expiresOn: { type: string, format: date }, eligibility: { type: object, additionalProperties: true } }
+    AbandonedCart:
+      type: object
+      properties:
+        id: { type: string }
+        cartId: { type: string }
+        state: { type: string, enum: [abandoned, offered, recovered, expired] }
+        customer: { type: object, properties: { id: { type: string }, name: { type: string }, email: { type: string } } }
+        items: { type: array, items: { type: object, additionalProperties: true } }
+        valuePaise: { type: integer }
+        firstAbandonedAt: { type: string, format: date-time }
+        lastActivityAt: { type: string, format: date-time }
+        offer: { oneOf: [{ $ref: '#/components/schemas/CartOffer' }, { type: 'null' }] }
+    BroadcastInput:
+      type: object
+      required: [channels, audience, message]
+      properties:
+        channels: { type: array, items: { type: string, enum: [email, whatsapp] }, minItems: 1 }
+        audience: { type: object, properties: { type: { type: string, enum: [all_customers, b2c, b2b, recent_buyers, wishlist_of] }, filters: { type: object, additionalProperties: true } } }
+        subject: { type: string }
+        message: { type: string }
+        scheduledFor: { type: [string, 'null'], format: date-time }
+    Broadcast:
+      type: object
+      properties: { id: { type: string }, channels: { type: array, items: { type: string } }, audience: { type: object, additionalProperties: true }, audienceSize: { type: integer }, subject: { type: string }, message: { type: string }, state: { type: string, enum: [draft, scheduled, sending, sent, failed, cancelled] }, scheduledFor: { type: [string, 'null'], format: date-time }, sentAt: { type: [string, 'null'], format: date-time }, metrics: { type: object, properties: { sent: { type: integer }, delivered: { type: integer }, opened: { type: integer }, clicked: { type: integer }, failed: { type: integer } } } }
+
+    QuoteRequestInput:
+      type: object
+      required: [company, contactName, phone, email, quantity]
+      properties:
+        company: { type: string }
+        contactName: { type: string }
+        phone: { type: string }
+        email: { type: string, format: email }
+        gstin: { type: string, pattern: '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$' }
+        productId: { type: [string, 'null'] }
+        customBuild: { type: boolean }
+        quantity: { type: integer, minimum: 1 }
+        timeline: { type: string, enum: [within_2_weeks, within_1_month, within_3_months, flexible] }
+        deliveryLocation: { type: string }
+        notes: { type: string }
+    QuoteAdmin:
+      allOf:
+        - $ref: '#/components/schemas/QuoteRequestInput'
+        - type: object
+          properties:
+            id: { type: string }
+            reference: { type: string, examples: [BQ-1048] }
+            status: { type: string, enum: [new, quoted, closed] }
+            productName: { type: string }
+            createdAt: { type: string, format: date-time }
+            response: { type: [object, 'null'], properties: { unitPricePaise: { type: integer }, quantity: { type: integer }, validUntil: { type: string, format: date }, terms: { type: string }, respondedBy: { $ref: '#/components/schemas/StaffRef' }, respondedAt: { type: string, format: date-time } } }
+    Ticket:
+      type: object
+      properties: { id: { type: string }, reference: { type: string, examples: [TKT-2081] }, status: { type: string, enum: [new, resolved] }, category: { type: string }, customer: { type: object, properties: { name: { type: string } } }, orderNumber: { type: [string, 'null'] }, issue: { type: string }, createdAt: { type: string, format: date-time }, assignedTo: { oneOf: [{ $ref: '#/components/schemas/StaffRef' }, { type: 'null' }] } }
+    TicketDetail:
+      allOf:
+        - $ref: '#/components/schemas/Ticket'
+        - type: object
+          properties:
+            orderContext: { type: [object, 'null'], description: Minimized, read-only; no address or full payment data, additionalProperties: true }
+            transcript: { type: array, items: { type: object, properties: { role: { type: string, enum: [customer, assistant] }, text: { type: string }, at: { type: string, format: date-time } } } }
+            internalNotes: { type: array, items: { type: object, additionalProperties: true } }
+            resolution: { type: [object, 'null'], additionalProperties: true }
+    AssistantMessage:
+      type: object
+      properties: { id: { type: string }, role: { type: string, enum: [user, assistant] }, text: { type: string }, products: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/ProductSummary' } }, ticketRef: { type: [string, 'null'] } }
+    CustomerAdmin:
+      type: object
+      properties: { id: { type: string }, fullName: { type: string }, email: { type: string }, phone: { type: string }, accountType: { type: string, enum: [b2c, b2b] }, gstin: { type: [string, 'null'] }, joinedAt: { type: string, format: date-time }, orderCount: { type: integer }, lifetimeSpendPaise: { type: integer }, lastOrderAt: { type: [string, 'null'], format: date-time } }
+
+    StaffInput:
+      type: object
+      required: [fullName, email, roles]
+      properties:
+        fullName: { type: string }
+        email: { type: string, format: email }
+        roles: { type: array, minItems: 1, items: { $ref: '#/components/schemas/StaffRole' }, description: owner_admin cannot be combined with other roles. }
+    StaffMember:
+      type: object
+      properties: { id: { type: string }, fullName: { type: string }, email: { type: string, format: email }, roles: { type: array, items: { $ref: '#/components/schemas/StaffRole' } }, state: { type: string, enum: [invited, active, deactivated] }, invitedBy: { $ref: '#/components/schemas/StaffRef' }, invitedAt: { type: string, format: date-time }, passwordSetAt: { type: [string, 'null'], format: date-time }, lastActiveAt: { type: [string, 'null'], format: date-time }, version: { type: integer } }
+    AuditEvent:
+      type: object
+      properties:
+        id: { type: string }
+        at: { type: string, format: date-time }
+        actor: { $ref: '#/components/schemas/StaffRef' }
+        roleAtTime: { type: array, items: { type: string } }
+        module: { type: string }
+        action: { type: string }
+        entity: { type: object, properties: { type: { type: string }, id: { type: string }, reference: { type: string } } }
+        outcome: { type: string, enum: [success, failed] }
+        before: { type: object, additionalProperties: true }
+        after: { type: object, additionalProperties: true }
+        requestId: { type: string }
+        ip: { type: string }
+        device: { type: string }
+    KnowledgeSyncPreview:
+      type: object
+      properties: { catalogueVersion: { type: integer }, counts: { type: object, properties: { new: { type: integer }, updated: { type: integer }, removed: { type: integer } } }, items: { type: array, items: { type: object, properties: { productId: { type: string }, sku: { type: string }, name: { type: string }, change: { type: string, enum: [new, updated, removed] }, changedFields: { type: array, items: { type: string } } } } } }
+    KnowledgeSyncJob:
+      type: object
+      properties: { id: { type: string }, status: { type: string, enum: [queued, running, succeeded, failed, partial] }, requestedBy: { $ref: '#/components/schemas/StaffRef' }, startedAt: { type: string, format: date-time }, finishedAt: { type: [string, 'null'], format: date-time }, catalogueVersion: { type: integer }, counts: { type: object, properties: { indexed: { type: integer }, failed: { type: integer }, total: { type: integer } } }, error: { type: [string, 'null'] } }

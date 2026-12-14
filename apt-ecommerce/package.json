@@ -1,0 +1,25 @@
+{
+  "name": "apt-ecommerce",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AeroPartHub storefront — Next.js web + Expo mobile, shared TypeScript packages",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "web": "npm run dev -w @aeroparthub/web",
+    "admin": "npm run dev -w @aeroparthub/admin",
+    "mobile": "npm run start -w @aeroparthub/mobile",
+    "build:web": "npm run build -w @aeroparthub/web",
+    "build:admin": "npm run build -w @aeroparthub/admin",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

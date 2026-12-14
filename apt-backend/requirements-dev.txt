@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8
+httpx>=0.27
+# Embedded PostgreSQL for machines without Docker (dev + tests). Not needed in production.
+pgserver>=0.1.4

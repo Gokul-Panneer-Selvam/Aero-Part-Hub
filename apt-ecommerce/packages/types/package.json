@@ -1,0 +1,9 @@
+{
+  "name": "@aeroparthub/types",
+  "version": "0.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": { "zod": "^4.6.7" }
+}

@@ -1,0 +1,8 @@
+/*
+ * Deliberate deviations from the Replit design CSS. Keep this file small and documented.
+ *
+ * 1) Storefront grid: the design's `.za-app-grid` re-declares a 210px sidebar column inside a media query that
+ *    comes after `.za-app-grid-storefront`, so between ~850px and ~1100px the page content was squeezed into
+ *    the (hidden) sidebar's column. The storefront has no sidebar, so always use a single column.
+ */
+.za .za-app-grid.za-app-grid-storefront { grid-template-columns: minmax(0, 1fr); }

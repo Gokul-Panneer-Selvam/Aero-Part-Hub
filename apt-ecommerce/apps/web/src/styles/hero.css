@@ -1,0 +1,81 @@
+.zep-hero-composition{--hero-accent:#ff8a4c;position:relative;isolation:isolate;display:flex;align-items:center;min-height:310px;padding:clamp(24px,4vw,48px);overflow:hidden;border-radius:18px;background:#141f38;color:#fff}
+.zep-hero-composition .zep-hero-art,.zep-hero-composition .zep-hero-shade{position:absolute;z-index:-2;inset:0}
+.zep-hero-composition .zep-hero-art{background-position:82% center;background-size:cover;transition:transform .35s}
+.zep-hero-composition .zep-hero-shade{z-index:-1;background:linear-gradient(100deg,#0b1f5c 0%,#0c0721ed 34%,#2c135875 59%,#2c135800 100%)}
+.zep-hero-frame{position:relative;width:100%;min-height:0;display:flex;align-items:center}
+.zep-hero-copy{max-width:490px}
+.zep-hero-eyebrow{color:#cdd9f6;font-size:10px;font-weight:700;letter-spacing:.15em;text-transform:uppercase}
+.zep-hero-copy h1{display:grid;margin:12px 0 10px;font:700 clamp(30px,5vw,60px)/.99 "Space Grotesk",sans-serif;letter-spacing:-.055em}
+.zep-hero-copy h1 span{color:var(--hero-accent)}
+.zep-hero-copy p{max-width:340px;margin:0 0 18px;color:#dfe4f0;font-size:12px;line-height:1.6}
+.zep-hero-note{position:absolute;right:20px;bottom:16px;display:flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid #ffffff35;border-radius:9px;background:#0c07218c;color:#f3f6fe;font-size:9px;backdrop-filter:blur(8px)}
+.zep-hero-composition:has(.za-hero-controls){padding-bottom:62px}
+/* Section-level compositions change the stage, framing and image/copy relationship. */
+.zep-hero-composition.section-framed{padding:18px;background:#e9eef9;border:1px solid #b9c5e2;border-radius:20px}
+.zep-hero-composition.section-framed .zep-hero-frame{padding:22px;border:1px solid #ffffff70;border-radius:12px}
+.zep-hero-composition.section-framed .zep-hero-shade{background:linear-gradient(100deg,#160a2aeF 0%,#261344c9 46%,#26134414 100%)}
+.zep-hero-composition.section-wide{margin-inline:calc(clamp(16px,3vw,40px) * -1);border-radius:0;min-height:355px}
+.zep-hero-composition.section-wide .zep-hero-art{background-position:center 54%}
+.zep-hero-composition.section-wide .zep-hero-frame{max-width:1240px;margin:auto}
+.zep-hero-composition.section-showcase{min-height:310px;padding:0;background:#15203a}
+.zep-hero-composition.section-showcase .zep-hero-art{left:43%;background-position:center;background-size:cover}
+.zep-hero-composition.section-showcase .zep-hero-shade{background:linear-gradient(90deg,#0f172a 0%,#15203a 39%,#24123d00 71%)}
+.zep-hero-composition.section-showcase .zep-hero-frame{padding:clamp(24px,4vw,48px)}
+/* Card-level templates intentionally rearrange hierarchy and artwork, independent of section framing. */
+.zep-hero-composition.card-split .zep-hero-shade{background:linear-gradient(90deg,#170c2beF 0%,#15203a 45%,#24123d22 100%)}
+.zep-hero-composition.card-split .zep-hero-art{left:49%;background-position:center;background-size:cover;clip-path:polygon(13% 0,100% 0,100% 100%,0 100%)}
+.zep-hero-composition.card-split .zep-hero-copy{max-width:48%}
+.zep-hero-composition.card-centered{justify-content:center;text-align:center}
+.zep-hero-composition.card-centered .zep-hero-shade{background:linear-gradient(0deg,#170c2bea 0%,#24123d99 45%,#24123d56 100%)}
+.zep-hero-composition.card-centered .zep-hero-art{background-position:center}
+.zep-hero-composition.card-centered .zep-hero-frame{justify-content:center;text-align:center}
+.zep-hero-composition.card-centered .zep-hero-copy{max-width:620px}
+.zep-hero-composition.card-centered .zep-hero-copy p{margin-inline:auto}
+.zep-hero-composition.card-minimal{min-height:260px;background:#15203a}
+.zep-hero-composition.card-minimal .zep-hero-art{left:53%;opacity:.72}
+.zep-hero-composition.card-minimal .zep-hero-shade{background:linear-gradient(90deg,#0e1629 0%,#24123df2 42%,#24123d40 100%)}
+.zep-hero-composition.card-minimal .zep-hero-copy h1{font-size:clamp(26px,4.4vw,48px);letter-spacing:-.035em}
+.zep-hero-composition.card-minimal .zep-hero-copy p{max-width:290px}
+.zep-hero-composition.compact{min-height:175px;padding:16px;border-radius:0}
+.zep-hero-composition.compact .zep-hero-copy{max-width:65%}
+.zep-hero-composition.compact .zep-hero-eyebrow{font-size:6px}
+.zep-hero-composition.compact .zep-hero-copy h1{margin:7px 0 5px;font-size:clamp(16px,2vw,26px)}
+.zep-hero-composition.compact .zep-hero-copy p{max-width:230px;margin-bottom:9px;font-size:7px}
+.zep-hero-composition.compact .zep-hero-note{font-size:7px}
+.zep-hero-composition.compact.section-framed{min-height:175px;padding:7px;border-radius:0}
+.zep-hero-composition.compact.section-framed .zep-hero-frame{padding:9px}
+.zep-hero-composition.compact.section-wide{min-height:175px;margin:0}
+.zep-hero-composition.compact.section-showcase{min-height:175px;padding:0}
+.zep-hero-composition.compact.section-showcase .zep-hero-frame{padding:16px}
+.zep-hero-composition.compact.card-centered .zep-hero-copy{max-width:95%}
+.zep-hero-composition.compact.card-centered .zep-hero-copy p{margin-inline:auto}
+.zep-hero-composition.compact.card-split .zep-hero-copy{max-width:48%}
+.zep-hero-composition.compact.card-minimal{min-height:175px}
+.zep-hero-composition.compact.card-minimal .zep-hero-copy h1{font-size:19px}
+@media(max-width:760px){
+ .zep-hero-composition{min-height:275px;padding:22px 18px;border-radius:14px}
+ .zep-hero-composition .zep-hero-art{background-position:68% center}
+ .zep-hero-composition .zep-hero-copy{max-width:80%}
+ .zep-hero-composition .zep-hero-copy h1{font-size:37px}
+ .zep-hero-composition .zep-hero-copy p{max-width:250px;font-size:10px}
+ .zep-hero-composition.section-framed{padding:9px}
+ .zep-hero-composition.section-framed .zep-hero-frame{padding:13px}
+ .zep-hero-composition.section-wide{min-height:290px;margin-inline:-13px;padding:22px 18px}
+ .zep-hero-composition.section-showcase{min-height:275px}
+ .zep-hero-composition.section-showcase .zep-hero-art{left:34%;background-position:68% center}
+ .zep-hero-composition.card-split .zep-hero-art{left:44%}
+ .zep-hero-composition.card-split .zep-hero-copy{max-width:58%}
+ .zep-hero-composition.card-centered .zep-hero-copy{max-width:100%}
+ .zep-hero-composition.card-centered .zep-hero-copy h1{font-size:32px}
+ .zep-hero-composition.card-minimal{min-height:235px}
+ .zep-hero-composition.compact{min-height:205px;padding:18px 10px;border-radius:0}
+ .zep-hero-composition.compact .zep-hero-copy{max-width:90%}
+ .zep-hero-composition.compact .zep-hero-copy h1{max-width:135px;font-size:19px}
+ .zep-hero-composition.compact .zep-hero-copy p{max-width:118px;font-size:6px}
+ .zep-hero-composition.compact.section-framed{min-height:205px}
+ .zep-hero-composition.compact.section-wide{min-height:205px;margin:0}
+ .zep-hero-composition.compact.section-showcase{min-height:205px}
+ .zep-hero-composition.compact.card-split .zep-hero-copy{max-width:58%}
+ .zep-hero-composition.compact.card-centered .zep-hero-copy{max-width:100%}
+ .zep-hero-composition.compact.card-centered .zep-hero-copy h1{font-size:19px}
+}
