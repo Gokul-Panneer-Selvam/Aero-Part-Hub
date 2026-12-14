@@ -32,10 +32,12 @@ Redis is optional on one machine: if it is not reachable (or `REDIS_URL` is empt
 .venv\Scripts\python -m alembic upgrade head              # create tables
 .venv\Scripts\python -m seed.seed_run --reset             # sample catalogue, deals, reviews and staff accounts
 .venv\Scripts\python -m uvicorn main:app --reload         # http://localhost:8000/api/v1/docs
-.venv\Scripts\python -m pytest                            # 455 tests; each test module gets its own throw-away database
+.venv\Scripts\python -m pytest                            # the whole suite; each test module gets its own throw-away database
 ```
 
 On macOS/Linux use `.venv/bin/python`.
+
+For larger, realistic test data (profiles, edge cases, a year of orders, reset) use `python -m cli seed`; see [docs/seed-data.md](docs/seed-data.md). Development, test and staging only.
 
 Admin endpoints (`/api/v1/admin/**`) need a **staff session**. The development seed creates staff (password `AeroPartHub@123`, never
 seeded in production): `owner@aeroparthub.co`, `inventory@aeroparthub.co`, `orders@aeroparthub.co`, `support@aeroparthub.co`, `ops@aeroparthub.co`.
@@ -68,7 +70,7 @@ utils/                       exceptions + exception_handlers, jwt_util, security
 jobs/                        background and admin jobs, one file per module (order_job.py, notification_job.py …) + job_registry.py
 modules/<module>/            <module>_router.py (HTTP) · <module>_service.py (business logic) · <module>_repo.py (all database access, SQLAlchemy ORM)
                              · <module>_dto.py (request and response models) · <module>_exceptions.py · extra <module>_<topic>_service.py files
-seed/                        development data (seed_run.py, seed_data.py)
+seed/                        development data (seed_run.py, seed_data.py) · generator/ for `python -m cli seed`
 tests/                       pytest, one file per area; STRICT_RESPONSES makes every JSON response prove it fits its response DTO
 docs/                        api/, design/, modules/M01…M13, REMAINING-WORK.md
 scripts/                     dev_db.py (embedded Postgres), smoke_checkout.py, export_openapi.py, gen_ts_types.py (frontend types),

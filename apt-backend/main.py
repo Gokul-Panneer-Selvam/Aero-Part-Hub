@@ -68,7 +68,7 @@ async def _enveloped(response, status: int, rid: str):
     headers = {k: v for k, v in response.headers.items() if k.lower() not in ("content-length", "content-type")}
     body = json.loads(raw)
     return JSONResponse(wrap(body, status, rid), status_code=status, headers=headers)
-STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 @asynccontextmanager
