@@ -40,6 +40,14 @@ BODIES: dict[str, object] = {
         "items": [{"productId": "{{productId}}", "quantity": 10}, {"customBuild": True, "description": "Mapping drone, 10-inch frame", "quantity": 2}],
         "timeline": "within_1_month", "notes": "Need a GST invoice.",
     },
+    "POST /admin/orders/{order_number}/shipments": {
+        "carrier": "DTDC",
+        "awb": "D12374820",
+        "trackingUrl": "https://track.dtdc.example/D12374820",
+        "dispatchDate": "2027-01-15",
+        "expectedDeliveryDate": "2027-01-19",
+        "remarks": "Booked manually; customer notified by email.",
+    },
     "POST /admin/storefront/drafts/{type_}/apply": {"expectedDraftVersion": 1, "challengeId": "from apply-otp", "code": "123456"},
     "POST /products/{id_or_slug}/reviews": {"rating": 5, "title": "Solid part", "body": "Fitted well and performs as described.", "mediaIds": []},
 }

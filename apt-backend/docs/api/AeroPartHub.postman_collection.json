@@ -5508,7 +5508,7 @@
      }
     },
     {
-     "name": "Processing | packed | delivered (by hand, note required). Shipping and cancelling have their own routes",
+     "name": "Processing | packed | delivered | replaced. Shipping and cancelling have their own routes",
      "request": {
       "method": "POST",
       "header": [
@@ -5655,7 +5655,7 @@
      }
     },
     {
-     "name": "Record the courier and tracking number; moves packed -> shipped",
+     "name": "Record manual courier booking details; moves processing or packed -> shipped",
      "request": {
       "method": "POST",
       "header": [
@@ -5694,12 +5694,53 @@
       },
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"carrier\": \"sample carrier\",\n  \"awb\": \"AWB123456789\",\n  \"trackingUrl\": \"https://carrier.example/track?awb=AWB123456789\",\n  \"note\": \"sample note\",\n  \"packages\": [\n    {\n      \"weightGrams\": 1\n    }\n  ]\n}",
+       "raw": "{\n  \"carrier\": \"DTDC\",\n  \"awb\": \"D12374820\",\n  \"trackingUrl\": \"https://track.dtdc.example/D12374820\",\n  \"dispatchDate\": \"2027-01-15\",\n  \"expectedDeliveryDate\": \"2027-01-19\",\n  \"remarks\": \"Booked manually; customer notified by email.\"\n}",
        "options": {
         "raw": {
          "language": "json"
         }
        }
+      }
+     }
+    },
+    {
+     "name": "Resend the shipment notification email to the customer",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/admin/orders/:order_number/shipments/:shipment_id/resend-notification",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "admin",
+        "orders",
+        ":order_number",
+        "shipments",
+        ":shipment_id",
+        "resend-notification"
+       ],
+       "variable": [
+        {
+         "key": "order_number",
+         "value": "{{orderNumber}}"
+        },
+        {
+         "key": "shipment_id",
+         "value": ""
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{staffToken}}",
+         "type": "string"
+        }
+       ]
       }
      }
     },
@@ -5755,88 +5796,6 @@
          "language": "json"
         }
        }
-      }
-     }
-    },
-    {
-     "name": "Courier label PDF, when the courier supplied one",
-     "request": {
-      "method": "GET",
-      "header": [],
-      "url": {
-       "raw": "{{baseUrl}}/admin/orders/:order_number/shipments/:shipment_id/label",
-       "host": [
-        "{{baseUrl}}"
-       ],
-       "path": [
-        "admin",
-        "orders",
-        ":order_number",
-        "shipments",
-        ":shipment_id",
-        "label"
-       ],
-       "variable": [
-        {
-         "key": "order_number",
-         "value": "{{orderNumber}}"
-        },
-        {
-         "key": "shipment_id",
-         "value": ""
-        }
-       ]
-      },
-      "auth": {
-       "type": "bearer",
-       "bearer": [
-        {
-         "key": "token",
-         "value": "{{staffToken}}",
-         "type": "string"
-        }
-       ]
-      }
-     }
-    },
-    {
-     "name": "Pull the latest scans from the courier now",
-     "request": {
-      "method": "POST",
-      "header": [],
-      "url": {
-       "raw": "{{baseUrl}}/admin/orders/:order_number/shipments/:shipment_id/refresh",
-       "host": [
-        "{{baseUrl}}"
-       ],
-       "path": [
-        "admin",
-        "orders",
-        ":order_number",
-        "shipments",
-        ":shipment_id",
-        "refresh"
-       ],
-       "variable": [
-        {
-         "key": "order_number",
-         "value": "{{orderNumber}}"
-        },
-        {
-         "key": "shipment_id",
-         "value": ""
-        }
-       ]
-      },
-      "auth": {
-       "type": "bearer",
-       "bearer": [
-        {
-         "key": "token",
-         "value": "{{staffToken}}",
-         "type": "string"
-        }
-       ]
       }
      }
     },
@@ -6434,51 +6393,6 @@
        "path": [
         "webhooks",
         "razorpay"
-       ]
-      },
-      "auth": {
-       "type": "noauth"
-      },
-      "description": "Sent by the provider and signed with a shared secret; an unsigned call is rejected.",
-      "body": {
-       "mode": "raw",
-       "raw": "{}",
-       "options": {
-        "raw": {
-         "language": "json"
-        }
-       }
-      }
-     }
-    },
-    {
-     "name": "Courier tracking updates. The adapter for the configured courier parses the body; duplicates are ignored",
-     "request": {
-      "method": "POST",
-      "header": [
-       {
-        "key": "X-Client",
-        "value": "mobile",
-        "description": "Returns the refresh token in the body."
-       },
-       {
-        "key": "x-aeroparthub-webhook-key",
-        "value": "",
-        "disabled": true
-       },
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{baseUrl}}/webhooks/courier",
-       "host": [
-        "{{baseUrl}}"
-       ],
-       "path": [
-        "webhooks",
-        "courier"
        ]
       },
       "auth": {
@@ -8332,6 +8246,46 @@
         "conversations",
         ":conversation_id",
         "messages"
+       ],
+       "variable": [
+        {
+         "key": "conversation_id",
+         "value": ""
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"text\": \"sample text\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     }
+    },
+    {
+     "name": "Send a message and stream the assistant's reply over Server-Sent Events (SSE)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "{{baseUrl}}/assistant/conversations/:conversation_id/messages/stream",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "assistant",
+        "conversations",
+        ":conversation_id",
+        "messages",
+        "stream"
        ],
        "variable": [
         {

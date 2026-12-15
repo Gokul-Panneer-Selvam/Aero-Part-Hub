@@ -7603,7 +7603,8 @@
           "packed",
           "shipped",
           "delivered",
-          "cancelled"
+          "cancelled",
+          "replaced"
          ],
          "type": "string"
         },
@@ -8979,7 +8980,7 @@
     "tags": [
      "Admin Orders"
     ],
-    "summary": "processing | packed | delivered (by hand, note required). Shipping and cancelling have their own routes",
+    "summary": "processing | packed | delivered | replaced. Shipping and cancelling have their own routes",
     "operationId": "transition_api_v1_admin_orders__order_number__transitions_post",
     "parameters": [
      {
@@ -9204,7 +9205,7 @@
     "tags": [
      "Admin Orders"
     ],
-    "summary": "Record the courier and tracking number; moves packed -> shipped",
+    "summary": "Record manual courier booking details; moves processing or packed -> shipped",
     "operationId": "ship_order_api_v1_admin_orders__order_number__shipments_post",
     "parameters": [
      {
@@ -9229,6 +9230,80 @@
     },
     "responses": {
      "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "success",
+          "message",
+          "meta"
+         ],
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "const": true
+          },
+          "message": {
+           "type": "string"
+          },
+          "data": {
+           "$ref": "#/components/schemas/AdminOrderDetailOut"
+          },
+          "meta": {
+           "$ref": "#/components/schemas/ResponseMeta"
+          },
+          "error": {
+           "type": "null"
+          }
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/admin/orders/{order_number}/shipments/{shipment_id}/resend-notification": {
+   "post": {
+    "tags": [
+     "Admin Orders"
+    ],
+    "summary": "Resend the shipment notification email to the customer",
+    "operationId": "resend_shipment_notification_api_v1_admin_orders__order_number__shipments__shipment_id__resend_notification_post",
+    "parameters": [
+     {
+      "name": "order_number",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Order Number"
+      }
+     },
+     {
+      "name": "shipment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Shipment Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
       "description": "Successful Response",
       "content": {
        "application/json": {
@@ -9311,152 +9386,6 @@
       }
      }
     },
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "success",
-          "message",
-          "meta"
-         ],
-         "properties": {
-          "success": {
-           "type": "boolean",
-           "const": true
-          },
-          "message": {
-           "type": "string"
-          },
-          "data": {
-           "$ref": "#/components/schemas/AdminOrderDetailOut"
-          },
-          "meta": {
-           "$ref": "#/components/schemas/ResponseMeta"
-          },
-          "error": {
-           "type": "null"
-          }
-         }
-        }
-       }
-      }
-     },
-     "default": {
-      "description": "Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/api/v1/admin/orders/{order_number}/shipments/{shipment_id}/label": {
-   "get": {
-    "tags": [
-     "Admin Orders"
-    ],
-    "summary": "Courier label PDF, when the courier supplied one",
-    "operationId": "shipment_label_api_v1_admin_orders__order_number__shipments__shipment_id__label_get",
-    "parameters": [
-     {
-      "name": "order_number",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Order Number"
-      }
-     },
-     {
-      "name": "shipment_id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Shipment Id"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "success",
-          "message",
-          "meta"
-         ],
-         "properties": {
-          "success": {
-           "type": "boolean",
-           "const": true
-          },
-          "message": {
-           "type": "string"
-          },
-          "data": {},
-          "meta": {
-           "$ref": "#/components/schemas/ResponseMeta"
-          },
-          "error": {
-           "type": "null"
-          }
-         }
-        }
-       }
-      }
-     },
-     "default": {
-      "description": "Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/api/v1/admin/orders/{order_number}/shipments/{shipment_id}/refresh": {
-   "post": {
-    "tags": [
-     "Admin Orders"
-    ],
-    "summary": "Pull the latest scans from the courier now",
-    "operationId": "refresh_shipment_api_v1_admin_orders__order_number__shipments__shipment_id__refresh_post",
-    "parameters": [
-     {
-      "name": "order_number",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Order Number"
-      }
-     },
-     {
-      "name": "shipment_id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Shipment Id"
-      }
-     }
-    ],
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -11074,78 +11003,6 @@
           },
           "data": {
            "$ref": "#/components/schemas/CartDeliveryCheckOut"
-          },
-          "meta": {
-           "$ref": "#/components/schemas/ResponseMeta"
-          },
-          "error": {
-           "type": "null"
-          }
-         }
-        }
-       }
-      }
-     },
-     "default": {
-      "description": "Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/api/v1/webhooks/courier": {
-   "post": {
-    "tags": [
-     "Webhooks"
-    ],
-    "summary": "Courier tracking updates. The adapter for the configured courier parses the body; duplicates are ignored",
-    "operationId": "carrier_webhook_api_v1_webhooks_courier_post",
-    "parameters": [
-     {
-      "name": "x-aeroparthub-webhook-key",
-      "in": "header",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "X-Aeroparthub-Webhook-Key"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "success",
-          "message",
-          "meta"
-         ],
-         "properties": {
-          "success": {
-           "type": "boolean",
-           "const": true
-          },
-          "message": {
-           "type": "string"
-          },
-          "data": {
-           "$ref": "#/components/schemas/CarrierWebhookOut"
           },
           "meta": {
            "$ref": "#/components/schemas/ResponseMeta"
@@ -14676,6 +14533,79 @@
           "data": {
            "$ref": "#/components/schemas/SendOut"
           },
+          "meta": {
+           "$ref": "#/components/schemas/ResponseMeta"
+          },
+          "error": {
+           "type": "null"
+          }
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "description": "Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorEnvelope"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/assistant/conversations/{conversation_id}/messages/stream": {
+   "post": {
+    "tags": [
+     "Assistant"
+    ],
+    "summary": "Send a message and stream the assistant's reply over Server-Sent Events (SSE)",
+    "operationId": "send_stream_api_v1_assistant_conversations__conversation_id__messages_stream_post",
+    "parameters": [
+     {
+      "name": "conversation_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Conversation Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MessageIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "success",
+          "message",
+          "meta"
+         ],
+         "properties": {
+          "success": {
+           "type": "boolean",
+           "const": true
+          },
+          "message": {
+           "type": "string"
+          },
+          "data": {},
           "meta": {
            "$ref": "#/components/schemas/ResponseMeta"
           },
@@ -24137,29 +24067,6 @@
     ],
     "title": "CancelUnpaidOut"
    },
-   "CarrierWebhookOut": {
-    "properties": {
-     "received": {
-      "type": "integer",
-      "title": "Received"
-     },
-     "recorded": {
-      "type": "integer",
-      "title": "Recorded"
-     },
-     "unknown": {
-      "type": "integer",
-      "title": "Unknown"
-     }
-    },
-    "type": "object",
-    "required": [
-     "received",
-     "recorded",
-     "unknown"
-    ],
-    "title": "CarrierWebhookOut"
-   },
    "CartDeliveryCheckOut": {
     "properties": {
      "postalCode": {
@@ -28223,7 +28130,7 @@
       "anyOf": [
        {
         "type": "string",
-        "maxLength": 40,
+        "maxLength": 60,
         "minLength": 2
        },
        {
@@ -28263,7 +28170,7 @@
     "additionalProperties": false,
     "type": "object",
     "title": "CourierIn",
-    "description": "Leave `awb` out to have the configured courier integration book the parcel; send it when you booked the courier yourself."
+    "description": "Courier and tracking details for manual parcel booking."
    },
    "CreateAddressOut": {
     "properties": {
@@ -32316,7 +32223,14 @@
       "title": "Createdat"
      },
      "startedAt": {
-      "type": "string",
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
       "title": "Startedat"
      },
      "finishedAt": {
@@ -32348,7 +32262,6 @@
      "catalogueVersion",
      "counts",
      "createdAt",
-     "startedAt",
      "progress",
      "items"
     ],
@@ -37036,6 +36949,17 @@
       "type": "string",
       "title": "Carrier"
      },
+     "carrierName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carriername"
+     },
      "awb": {
       "type": "string",
       "title": "Awb"
@@ -37054,6 +36978,28 @@
        }
       ],
       "title": "Trackingurl"
+     },
+     "dispatchDate": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dispatchdate"
+     },
+     "expectedDeliveryDate": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expecteddeliverydate"
      }
     },
     "type": "object",
@@ -37773,12 +37719,67 @@
       "type": "string",
       "title": "Carrier"
      },
+     "carrierName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carriername"
+     },
      "awb": {
       "type": "string",
       "title": "Awb"
      },
      "trackingUrl": {
       "title": "Trackingurl"
+     },
+     "dispatchDate": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dispatchdate"
+     },
+     "expectedDeliveryDate": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expecteddeliverydate"
+     },
+     "remarks": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remarks"
+     },
+     "lastNotifiedAt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastnotifiedat"
      },
      "status": {
       "type": "string",
@@ -39859,6 +39860,17 @@
       "type": "string",
       "title": "Carrier"
      },
+     "carrierName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carriername"
+     },
      "awb": {
       "type": "string",
       "title": "Awb"
@@ -39873,6 +39885,28 @@
        }
       ],
       "title": "Trackingurl"
+     },
+     "dispatchDate": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dispatchdate"
+     },
+     "expectedDeliveryDate": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expecteddeliverydate"
      },
      "status": {
       "type": "string",
@@ -40777,6 +40811,17 @@
       ],
       "title": "Carrier"
      },
+     "carrierName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carriername"
+     },
      "awb": {
       "anyOf": [
        {
@@ -40798,6 +40843,44 @@
        }
       ],
       "title": "Trackingurl"
+     },
+     "dispatchDate": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dispatchdate"
+     },
+     "expectedDeliveryDate": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expecteddeliverydate"
+     },
+     "remarks": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remarks"
+     },
+     "lastNotifiedAt": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastnotifiedat"
      },
      "status": {
       "type": "string",
@@ -40976,6 +41059,17 @@
       ],
       "title": "Carrier"
      },
+     "carrierName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carriername"
+     },
      "awb": {
       "anyOf": [
        {
@@ -41008,6 +41102,24 @@
        }
       ],
       "title": "Trackingurl"
+     },
+     "dispatchDate": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dispatchdate"
+     },
+     "expectedDeliveryDate": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expecteddeliverydate"
      }
     },
     "type": "object",
@@ -47943,6 +48055,17 @@
       "type": "string",
       "title": "Carrier"
      },
+     "carrierName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carriername"
+     },
      "awb": {
       "type": "string",
       "title": "Awb"
@@ -47957,6 +48080,50 @@
        }
       ],
       "title": "Trackingurl"
+     },
+     "dispatchDate": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dispatchdate"
+     },
+     "expectedDeliveryDate": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expecteddeliverydate"
+     },
+     "remarks": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remarks"
+     },
+     "lastNotifiedAt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastnotifiedat"
      },
      "status": {
       "type": "string",
@@ -49384,7 +49551,7 @@
       "anyOf": [
        {
         "type": "string",
-        "maxLength": 40,
+        "maxLength": 60,
         "minLength": 2
        },
        {
@@ -49424,6 +49591,36 @@
       "type": "string",
       "maxLength": 500,
       "title": "Note",
+      "default": ""
+     },
+     "dispatchDate": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dispatchdate"
+     },
+     "expectedDeliveryDate": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expecteddeliverydate"
+     },
+     "remarks": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Remarks",
       "default": ""
      },
      "packages": {
@@ -52838,7 +53035,8 @@
       "enum": [
        "processing",
        "packed",
-       "delivered"
+       "delivered",
+       "replaced"
       ],
       "title": "To"
      },
