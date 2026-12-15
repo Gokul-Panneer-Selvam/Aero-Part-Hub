@@ -2,14 +2,15 @@
 
 import { type FormEvent, type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useApi } from "@aeroparthub/data";
 import type { OtpChallenge } from "@aeroparthub/api-client";
 import {
-  AlertCircle, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Mail, Smartphone, Wrench,
+  AlertCircle, ArrowLeft, ArrowRight, Check, Eye, EyeOff, Mail, Wrench,
 } from "lucide-react";
 
 type AuthScope = "customer" | "admin";
-type AuthChannel = "email" | "sms";
+type AuthChannel = "email";
 type FlowInfo = {
   purpose?: string;
   channel?: AuthChannel;
@@ -19,7 +20,7 @@ type FlowInfo = {
   verified?: boolean;
 };
 type ApiError = Error & { code?: string };
-type AuthConfig = { emailDelivery: boolean; smsDelivery: boolean; googleSignIn: boolean };
+type AuthConfig = { emailDelivery: boolean; googleSignIn: boolean };
 type DemoFlow = {
   purpose: "signup" | "login" | "password_reset";
   channel: AuthChannel;
@@ -29,8 +30,9 @@ type DemoFlow = {
   verified: boolean;
 };
 
-// Mock mode (or no API URL configured) keeps the shareable demo flow; otherwise the screens use the real backend.
-const AUTH_DEMO_MODE = process.env.NEXT_PUBLIC_API_MODE === "mock" || (process.env.NEXT_PUBLIC_API_MODE !== "http" && !process.env.NEXT_PUBLIC_API_URL);
+// Mock mode (or no API URL configured) uses the in-memory mock auth client; otherwise the screens use the real backend.
+const IS_MOCK_MODE = process.env.NEXT_PUBLIC_API_MODE === "mock" || (process.env.NEXT_PUBLIC_API_MODE !== "http" && !process.env.NEXT_PUBLIC_API_URL);
+const AUTH_DEMO_MODE = false;
 // State of the sign-up / passwordless / reset flow that is in progress (backend is email-only).
 type LiveFlow = { purpose: "signup" | "login"; challenge: OtpChallenge; email: string; remember?: boolean; registrationToken?: string };
 let liveFlow: LiveFlow | null = null;
@@ -45,10 +47,8 @@ const liveFlowInfo = (): FlowInfo | null => liveFlow ? {
 } : null;
 let previewFlow: DemoFlow | null = null;
 const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-const cleanMobile = (value: string) => value.replace(/[^\d+]/g, "");
-const maskDemoIdentifier = (value: string, channel: AuthChannel) => channel === "email"
-  ? `${value.slice(0, 1)}${"*".repeat(Math.max(2, value.split("@")[0].length - 1))}@${value.split("@")[1] ?? ""}`
-  : `${value.slice(0, 3)}${"*".repeat(Math.max(0, value.length - 5))}${value.slice(-2)}`;
+const maskDemoIdentifier = (value: string) =>
+  `${value.slice(0, 1)}${"*".repeat(Math.max(2, value.split("@")[0].length - 1))}@${value.split("@")[1] ?? ""}`;
 const startDemoFlow = (
   purpose: DemoFlow["purpose"],
   channel: AuthChannel,
@@ -59,7 +59,7 @@ const startDemoFlow = (
     purpose,
     channel,
     identifier,
-    maskedIdentifier: maskDemoIdentifier(identifier, channel),
+    maskedIdentifier: maskDemoIdentifier(identifier),
     resendAvailableAt: Date.now() + 30_000,
     verified,
   };
@@ -84,8 +84,14 @@ const strengthFor = (value: string) => {
 export default function AuthExperience() {
   const location = usePathname();
   const router = useRouter();
+  const qc = useQueryClient();
   const auth = useApi().auth;
   const setLocation = (path: string) => router.push(path);
+  const finishAuthRedirect = () => {
+    void qc.invalidateQueries();
+    if (IS_MOCK_MODE) router.push("/");
+    else window.location.assign("/");
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [success, setSuccess] = useState("");
@@ -119,10 +125,10 @@ export default function AuthExperience() {
 
   useEffect(() => {
     if (AUTH_DEMO_MODE) {
-      setAuthConfig({ emailDelivery: false, smsDelivery: false, googleSignIn: false });
+      setAuthConfig({ emailDelivery: false, googleSignIn: false });
       return;
     }
-    setAuthConfig({ emailDelivery: true, smsDelivery: false, googleSignIn: false });
+    setAuthConfig({ emailDelivery: true, googleSignIn: false });
   }, []);
 
   useEffect(() => {
@@ -188,27 +194,21 @@ export default function AuthExperience() {
     return () => window.clearInterval(timer);
   }, [flow?.resendAvailableAt]);
 
-  const onIdentifierSubmit = async (event: FormEvent<HTMLFormElement>, channel: AuthChannel) => {
+  const onIdentifierSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null); setFieldError("");
     const data = new FormData(event.currentTarget);
-    const rawValue = String(data.get("identifier") ?? "").trim();
-    const countryCode = String(data.get("countryCode") ?? "+91");
-    const value = channel === "sms"
-      ? (rawValue.startsWith("+") ? cleanMobile(rawValue) : `${countryCode}${cleanMobile(rawValue)}`)
-      : rawValue;
-    const valid = channel === "email" ? isEmail(value) : /^\+?\d{10,15}$/.test(cleanMobile(value));
-    if (!AUTH_DEMO_MODE && !valid) {
-      setFieldError(channel === "email" ? "Enter a valid email address." : "Enter a valid mobile number, including country code if needed.");
+    const value = String(data.get("identifier") ?? "").trim();
+    if (!AUTH_DEMO_MODE && !isEmail(value)) {
+      setFieldError("Enter a valid email address.");
       return;
     }
     if (AUTH_DEMO_MODE) {
       setIdentifier(value);
-      startDemoFlow("signup", channel, value);
+      startDemoFlow("signup", "email", value);
       setLocation("/signup/verify");
       return;
     }
-    if (channel === "sms") { setFieldError("Mobile sign-up isn’t available yet. Please use your email address."); return; }
     setBusy(true);
     try {
       const challenge = await auth.startRegistration(value);
@@ -226,7 +226,7 @@ export default function AuthExperience() {
     const data = new FormData(event.currentTarget);
     const value = String(data.get("identifier") ?? "").trim();
     const password = String(data.get("password") ?? "");
-    if (!value) { setFieldError("Enter your email or mobile number."); return; }
+    if (!value) { setFieldError("Enter your email address."); return; }
     if (!password) { setFieldError("Enter your password."); return; }
     if (AUTH_DEMO_MODE) {
       setDemoDestination(scope === "admin" ? "/admin/" : "/");
@@ -234,13 +234,13 @@ export default function AuthExperience() {
       setSuccess("Demo sign-in accepted. No account was authenticated or saved.");
       return;
     }
-    if (!isEmail(value)) { setFieldError("Sign in with your email address."); return; }
+    if (!isEmail(value)) { setFieldError("Enter a valid email address."); return; }
     setBusy(true);
     try {
       const remember = data.get("rememberMe") === "on";
       if (scope === "admin") await auth.staffLogin(value, password);
       else await auth.login(value, password, remember);
-      window.location.assign("/");
+      finishAuthRedirect();
     } catch (cause) { reportError(cause); }
     finally { setBusy(false); }
   };
@@ -249,10 +249,10 @@ export default function AuthExperience() {
     event.preventDefault();
     setError(null); setFieldError("");
     const value = String(new FormData(event.currentTarget).get("identifier") ?? "").trim();
-    if (!value) { setFieldError("Enter your email or mobile number."); return; }
+    if (!value) { setFieldError("Enter your email address."); return; }
     if (AUTH_DEMO_MODE) {
       setIdentifier(value);
-      startDemoFlow("login", isEmail(value) ? "email" : "sms", value);
+      startDemoFlow("login", "email", value);
       setLocation("/login/otp/verify");
       return;
     }
@@ -300,7 +300,7 @@ export default function AuthExperience() {
         setLocation("/signup/complete-profile");
       } else {
         liveFlow = null;
-        window.location.assign("/");
+        finishAuthRedirect();
       }
     } catch (cause) { reportError(cause); }
     finally { setBusy(false); }
@@ -352,7 +352,7 @@ export default function AuthExperience() {
       if (!liveFlow?.registrationToken) throw new Error("Verify your email first.");
       await auth.completeRegistration({ registrationToken: liveFlow.registrationToken, fullName, password });
       liveFlow = null;
-      window.location.assign("/");
+      finishAuthRedirect();
     } catch (cause) { reportError(cause); }
     finally { setBusy(false); }
   };
@@ -361,22 +361,19 @@ export default function AuthExperience() {
     event.preventDefault();
     setError(null); setFieldError("");
     const value = String(new FormData(event.currentTarget).get("identifier") ?? "").trim();
-    if (!AUTH_DEMO_MODE && (!value || (!isEmail(value) && !/^\+?\d{10,15}$/.test(cleanMobile(value))))) {
-      setFieldError("Enter the email address or mobile number on your account.");
+    if (!AUTH_DEMO_MODE && (!value || !isEmail(value))) {
+      setFieldError("Enter the email address on your account.");
       return;
     }
     if (AUTH_DEMO_MODE) {
       setShowDemoContinue(false);
       setIdentifier(value);
-      const channel: AuthChannel = isEmail(value) ? "email" : "sms";
-      startDemoFlow("password_reset", channel, value, channel === "email");
-      if (channel === "email") setLocation("/reset-password");
-      else setLocation("/login/otp/verify");
+      startDemoFlow("password_reset", "email", value, true);
+      setLocation("/reset-password");
       return;
     }
     setBusy(true);
     try {
-      if (!isEmail(value)) { setFieldError("Enter the email address on your account."); return; }
       await auth.forgotPassword(value, routeScope === "admin");
       setIdentifier(value);
       setSuccess("If an account matches, password reset instructions have been sent.");
@@ -434,13 +431,9 @@ export default function AuthExperience() {
   const formError = fieldError && <p className="zep-auth-field-error" role="alert">{fieldError}</p>;
   const setupNote = AUTH_DEMO_MODE
     ? null
-    : location === "/signup" && authConfig && (!authConfig.emailDelivery || !authConfig.smsDelivery || !authConfig.googleSignIn)
-      ? <div className="zep-auth-alert" role="status"><AlertCircle size={17} aria-hidden="true" /><span>Some sign-up methods are not enabled yet. Email, SMS, and Google sign-in need their provider settings before verification can complete.</span></div>
-      : location === "/signup/email" && authConfig?.emailDelivery === false
-        ? <div className="zep-auth-alert" role="status"><AlertCircle size={17} aria-hidden="true" /><span>Email verification is not configured yet. You can preview this form, but a code cannot be sent.</span></div>
-        : location === "/signup/mobile" && authConfig?.smsDelivery === false
-          ? <div className="zep-auth-alert" role="status"><AlertCircle size={17} aria-hidden="true" /><span>SMS verification is not configured yet. You can preview this form, but a code cannot be sent.</span></div>
-          : null;
+    : (location === "/signup" || location === "/signup/email") && authConfig?.emailDelivery === false
+      ? <div className="zep-auth-alert" role="status"><AlertCircle size={17} aria-hidden="true" /><span>Email verification is not configured yet. You can preview this form, but a code cannot be sent.</span></div>
+      : null;
   const submitButton = (label: string) => (
     <button className="zep-auth-button" type="submit" disabled={busy}>
       {busy ? <><span className="zep-auth-spinner" aria-hidden="true" /> Working…</> : <>{label}<ArrowRight size={17} aria-hidden="true" /></>}
@@ -474,16 +467,15 @@ export default function AuthExperience() {
   );
 
   const renderOtp = (purpose: "signup" | "login" | "password_reset") => {
-    const title = purpose === "signup" ? "Verify your details" : purpose === "password_reset" ? "Confirm it’s you" : "Check your messages";
-    const channelName = flow?.channel === "sms" ? "mobile" : flow?.channel === "email" ? "email" : "contact";
+    const title = purpose === "signup" ? "Verify your email" : purpose === "password_reset" ? "Confirm it’s you" : "Check your email";
     return (
       <>
-        <button className="zep-auth-text-button zep-auth-back" type="button" onClick={() => go(purpose === "signup" ? "/signup" : purpose === "password_reset" ? "/forgot-password" : "/login/otp")}><ArrowLeft size={15} /> Back</button>
+        <button className="zep-auth-text-button zep-auth-back" type="button" onClick={() => go(purpose === "signup" ? "/signup/email" : purpose === "password_reset" ? "/forgot-password" : "/login/otp")}><ArrowLeft size={15} /> Back</button>
         <p className="zep-auth-eyebrow">{purpose === "signup" ? "One quick check" : purpose === "password_reset" ? "Password recovery" : "Secure sign-in"}</p>
         <h2>{title}</h2>
         <p className="zep-auth-intro">{flow?.maskedIdentifier
-          ? <>We sent a six-digit code to your {channelName} <strong>{flow.maskedIdentifier}</strong>.</>
-          : flowLoading ? "Checking your verification request…" : "Enter the six-digit code we sent to your contact details."}</p>
+          ? <>We sent a six-digit code to your email <strong>{flow.maskedIdentifier}</strong>.</>
+          : flowLoading ? "Checking your verification request…" : "Enter the six-digit code we sent to your email address."}</p>
         {errorBlock}{successBlock}
         {!success && <form className="zep-auth-form" onSubmit={(event) => void verifyCode(event, purpose)} noValidate>
           <div className="zep-auth-field">
@@ -563,11 +555,10 @@ export default function AuthExperience() {
       <div className="zep-auth-card">
         <p className="zep-auth-eyebrow">Make something fly</p>
         <h2>Create your account</h2>
-        <p className="zep-auth-intro">Choose where we should send your verification code.</p>
+        <p className="zep-auth-intro">We’ll send a one-time verification code to your email.</p>
         {setupNote}{errorBlock}
         <div className="zep-auth-methods">
           <button className="zep-auth-method" type="button" onClick={() => go("/signup/email")}><span><Mail size={17} /></span><strong>Continue with email</strong></button>
-          <button className="zep-auth-method" type="button" onClick={() => go("/signup/mobile")}><span><Smartphone size={17} /></span><strong>Continue with mobile</strong></button>
         </div>
         <div className="zep-auth-divider">or</div>
         <button className="zep-auth-button secondary" type="button" onClick={() => void googleSignIn()} disabled={busy}><span style={{ fontWeight: 700 }}>G</span> Continue with Google</button>
@@ -575,22 +566,18 @@ export default function AuthExperience() {
         <p className="zep-auth-legal">By continuing, you agree to our <a href="/policies">Terms</a> and <a href="/policies">Privacy Policy</a>.</p>
       </div>
     );
-  } else if (location === "/signup/email" || location === "/signup/mobile") {
-    const channel: AuthChannel = location.endsWith("email") ? "email" : "sms";
-    const label = channel === "email" ? "Email address" : "Mobile number";
+  } else if (location === "/signup/email") {
     content = (
       <div className="zep-auth-card">
-        <button className="zep-auth-text-button zep-auth-back" type="button" onClick={() => go("/signup")}><ArrowLeft size={15} /> All sign-up options</button>
+        <button className="zep-auth-text-button zep-auth-back" type="button" onClick={() => go("/signup")}><ArrowLeft size={15} /> Back</button>
         <p className="zep-auth-eyebrow">Create your account</p>
-        <h2>Start with your {channel === "email" ? "email" : "mobile"}</h2>
+        <h2>Start with your email</h2>
         <p className="zep-auth-intro">We’ll send a one-time code to make sure it’s yours.</p>
         {setupNote}{errorBlock}
-        <form className="zep-auth-form" onSubmit={(event) => void onIdentifierSubmit(event, channel)} noValidate>
+        <form className="zep-auth-form" onSubmit={(event) => void onIdentifierSubmit(event)} noValidate>
           <div className="zep-auth-field">
-            <label htmlFor="zep-identifier">{label}</label>
-            {channel === "email"
-              ? <input className="zep-auth-input" id="zep-identifier" name="identifier" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" defaultValue={identifier} aria-invalid={Boolean(fieldError)} />
-              : <div className="zep-auth-phone-row"><select className="zep-auth-input zep-auth-country-code" name="countryCode" aria-label="Country calling code" defaultValue="+91"><option value="+91">India +91</option><option value="+1">US/Canada +1</option><option value="+44">UK +44</option><option value="+61">Australia +61</option></select><input className="zep-auth-input" id="zep-identifier" name="identifier" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" defaultValue={identifier.startsWith("+") ? identifier.replace(/^\+\d{1,3}/, "") : identifier} aria-invalid={Boolean(fieldError)} /> </div>}
+            <label htmlFor="zep-identifier">Email address</label>
+            <input className="zep-auth-input" id="zep-identifier" name="identifier" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" defaultValue={identifier} aria-invalid={Boolean(fieldError)} />
             {formError}
           </div>
           {submitButton("Send verification code")}
@@ -605,7 +592,7 @@ export default function AuthExperience() {
         <div className="zep-auth-card">
           <p className="zep-auth-eyebrow">Last step</p><h2>Make it yours</h2>
           <p className="zep-auth-intro">Add your name and create a password for your AeroPartHub account.</p>
-          {flow?.purpose === "signup" && flow.verified && <div className="zep-auth-verified"><Check size={15} /><span>Verified {flow.channel === "sms" ? "mobile" : "email"}<strong>{flow.verifiedIdentifier ?? flow.maskedIdentifier}</strong></span></div>}
+          {flow?.purpose === "signup" && flow.verified && <div className="zep-auth-verified"><Check size={15} /><span>Verified email<strong>{flow.verifiedIdentifier ?? flow.maskedIdentifier}</strong></span></div>}
           {flowLoading && <p className="zep-auth-intro">Checking your verified details…</p>}
           {errorBlock}{successBlock}
           {flow?.purpose === "signup" && flow.verified && <form className="zep-auth-form" onSubmit={(event) => void completeProfile(event)} noValidate>
@@ -627,9 +614,9 @@ export default function AuthExperience() {
       <div className="zep-auth-card">
         <button className="zep-auth-text-button zep-auth-back" type="button" onClick={() => go("/login")}><ArrowLeft size={15} /> Back to password sign-in</button>
         <p className="zep-auth-eyebrow">Password-free sign-in</p><h2>Get a one-time code</h2>
-        <p className="zep-auth-intro">We’ll send a secure sign-in code to your email or mobile number.</p>{errorBlock}
+        <p className="zep-auth-intro">We’ll send a secure sign-in code to your email address.</p>{errorBlock}
         <form className="zep-auth-form" onSubmit={(event) => void startLoginOtp(event)} noValidate>
-          <div className="zep-auth-field"><label htmlFor="zep-identifier">Email or mobile number</label><input className="zep-auth-input" id="zep-identifier" name="identifier" autoComplete="username" placeholder="you@example.com or +91 98765 43210" defaultValue={identifier} aria-invalid={Boolean(fieldError)} />{formError}</div>
+          <div className="zep-auth-field"><label htmlFor="zep-identifier">Email address</label><input className="zep-auth-input" id="zep-identifier" name="identifier" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" defaultValue={identifier} aria-invalid={Boolean(fieldError)} />{formError}</div>
           {submitButton("Send sign-in code")}
         </form>
       </div>
@@ -641,10 +628,10 @@ export default function AuthExperience() {
       <div className="zep-auth-card">
         <button className="zep-auth-text-button zep-auth-back" type="button" onClick={() => go("/login")}><ArrowLeft size={15} /> Back to sign in</button>
         <p className="zep-auth-eyebrow">Account recovery</p><h2>Forgot your password?</h2>
-        <p className="zep-auth-intro">Enter the email or mobile number linked to your account. We’ll send reset instructions if it matches.</p>
+        <p className="zep-auth-intro">Enter the email address linked to your account. We’ll send reset instructions if it matches.</p>
         {errorBlock}{successBlock}
         {!success && <form className="zep-auth-form" onSubmit={(event) => void requestPasswordReset(event)} noValidate>
-          <div className="zep-auth-field"><label htmlFor="zep-identifier">Email or mobile number</label><input className="zep-auth-input" id="zep-identifier" name="identifier" autoComplete="username" defaultValue={identifier} placeholder="you@example.com or +91 98765 43210" aria-invalid={Boolean(fieldError)} />{formError}</div>
+          <div className="zep-auth-field"><label htmlFor="zep-identifier">Email address</label><input className="zep-auth-input" id="zep-identifier" name="identifier" type="email" inputMode="email" autoComplete="email" defaultValue={identifier} placeholder="you@example.com" aria-invalid={Boolean(fieldError)} />{formError}</div>
           {submitButton("Send reset instructions")}
         </form>}
       </div>
@@ -676,7 +663,7 @@ export default function AuthExperience() {
         <p className="zep-auth-intro">{isAdmin ? "Use your team credentials to manage the workshop." : "Pick up where your next build begins."}</p>
         {errorBlock}{successBlock}
         {!success && <form className="zep-auth-form" onSubmit={(event) => void onLoginSubmit(event, isAdmin ? "admin" : "customer")} noValidate>
-          <div className="zep-auth-field"><label htmlFor="zep-identifier">{isAdmin ? "Email address" : "Email or mobile number"}</label><input className="zep-auth-input" id="zep-identifier" name="identifier" type={isAdmin ? "email" : "text"} inputMode={isAdmin ? "email" : "text"} autoComplete="username" placeholder={isAdmin ? "you@aeroparthub.co" : "you@example.com or +91 98765 43210"} defaultValue={identifier} aria-invalid={Boolean(fieldError)} />{fieldError && <p className="zep-auth-field-error" role="alert">{fieldError}</p>}</div>
+          <div className="zep-auth-field"><label htmlFor="zep-identifier">Email address</label><input className="zep-auth-input" id="zep-identifier" name="identifier" type="email" inputMode="email" autoComplete="username" placeholder={isAdmin ? "you@aeroparthub.co" : "you@example.com"} defaultValue={identifier} aria-invalid={Boolean(fieldError)} />{fieldError && <p className="zep-auth-field-error" role="alert">{fieldError}</p>}</div>
           {passwordField("password", "Password", "Enter your password")}
           <div className="zep-auth-row">
             <label className="zep-auth-check"><input type="checkbox" name="rememberMe" checked={rememberMe} onChange={(event) => setRememberMe(event.currentTarget.checked)} /> Keep me signed in</label>
@@ -711,7 +698,7 @@ export default function AuthExperience() {
       </aside>
       <section key={location} className="zep-auth-main">
         <div className="zep-auth-mobile-brand"><img src="/assets/aeroparthub-logo.png" alt="" /><span>AEROPARTHUB</span></div>
-        {AUTH_DEMO_MODE && <div className="zep-auth-demo-banner" role="status"><strong>Demo preview</strong><span>Use dummy details. Any six-digit code continues; no account, message, or password change is saved.</span></div>}
+        {IS_MOCK_MODE && <div className="zep-auth-demo-banner" role="status"><strong>Mock mode</strong><span>Demo customer: <code>arjun.m@example.in</code> / <code>Password@123</code>, or sign up / use OTP with any 6-digit code.</span></div>}
         {content}
       </section>
     </main>

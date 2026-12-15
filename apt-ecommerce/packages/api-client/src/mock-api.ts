@@ -2,12 +2,13 @@ import { ApiError } from "./http-core";
 import { z } from "zod";
 import {
   productSchema,
-  type OrderSupportTicket, type Product, type Quote, type ReplacementRequest, type StoreOrder, type SubmittedOrderReview,
+  type ManualShipmentInput, type OrderSupportTicket, type Product, type Quote, type ReplacementRequest, type StoreOrder, type SubmittedOrderReview,
 } from "@aeroparthub/types";
-import { allProducts, customers, HERO_CONFIG, HOME_CATEGORIES, seedOrders, seedAudit, seedQuotes, seedTickets } from "@aeroparthub/mock-data";
-import { createMockAuthApi } from "./auth-api";
-import type { ShopApi } from "./shop-api";
-import type { AccountApi } from "./account-api";
+import { formatShipmentNotificationText } from "@aeroparthub/utils";
+import { allProducts, customers, HERO_CONFIG, HOME_CATEGORIES, SEED_CART, seedOrders, seedAudit, seedQuotes, seedTickets } from "@aeroparthub/mock-data";
+import { createMockAuthApi, type SessionInfo } from "./auth-api";
+import { createMockShopApi } from "./mock-shop";
+import { createMockAccountApi } from "./mock-account";
 import type { ApiClient } from "./types";
 import { createAdminApi } from "./mock-admin";
 import type { AuditEntry } from "@aeroparthub/types";
@@ -15,6 +16,7 @@ import type { AuditEntry } from "@aeroparthub/types";
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const todayLabel = () => new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const timestampLabel = () => `${todayLabel()} · ${new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
 
 /**
  * In-memory implementation of the API. State lives for the lifetime of the JS runtime
@@ -51,10 +53,54 @@ export function createMockApi(latencyMs = 80): ApiClient {
     setHomeCategories: (next) => { homeCategories = next; },
   });
 
+  let activeSession: SessionInfo | null = null;
+  const auth = createMockAuthApi((s) => { activeSession = s; });
+  const getCustomerIdentity = () => {
+    if (!activeSession || activeSession.realm !== "customer") return null;
+    const u = activeSession.user;
+    return { id: String(u.id), name: u.fullName, email: u.email };
+  };
+  const cartMap = new Map<number, number>(Object.entries(SEED_CART).map(([id, qty]) => [Number(id), qty]));
+  let cartCoupon: { code: string; discountType: "percent" | "flat"; value: number; minOrderPaise: number } | null = null;
+
+  const shop = createMockShopApi({
+    wait,
+    getProducts: () => products,
+    setProducts: (next) => { products = next; },
+    getHero: () => hero,
+    getHomeCategories: () => homeCategories,
+    getPolicies: adminApi.getPolicies,
+    getCoupons: adminApi.listCoupons,
+    getDeals: adminApi.listDeals,
+    getQuotes: () => quotes,
+    setQuotes: (next) => { quotes = next; },
+    getTickets: () => tickets,
+    setTickets: (next) => { tickets = next; },
+    getCartMap: () => cartMap,
+    getCartCoupon: () => cartCoupon,
+    setCartCoupon: (next) => { cartCoupon = next; },
+    getCustomerIdentity,
+  });
+
+  const account = createMockAccountApi({
+    wait,
+    getProducts: () => products,
+    setProducts: (next) => { products = next; },
+    getOrders: () => orders,
+    setOrders: (next) => { orders = next; },
+    getTickets: () => tickets,
+    setTickets: (next) => { tickets = next; },
+    getCoupons: adminApi.listCoupons,
+    getCartMap: () => cartMap,
+    getCartCoupon: () => cartCoupon,
+    setCartCoupon: (next) => { cartCoupon = next; },
+    getCustomerIdentity,
+  });
+
   return {
-    auth: createMockAuthApi(),
-    account: new Proxy({} as AccountApi, { get: (_t, name) => () => { throw new Error(`account.${String(name)} needs the real backend: set NEXT_PUBLIC_API_URL / EXPO_PUBLIC_API_URL.`); } }),
-    shop: new Proxy({} as ShopApi, { get: (_t, name) => () => { throw new Error(`shop.${String(name)} needs the real backend: set NEXT_PUBLIC_API_URL / EXPO_PUBLIC_API_URL.`); } }),
+    auth,
+    account,
+    shop,
     ...adminApi,
     async listAudit() { await wait(); return clone(audit); },
     async listProducts() { await wait(); return clone(products); },
@@ -67,14 +113,15 @@ export function createMockApi(latencyMs = 80): ApiClient {
       const order: StoreOrder = {
         id: reference,
         customer: input.customerName,
+        customerEmail: input.email,
         date: todayLabel(),
         total: input.total,
-        status: "Processing",
+        status: "Ordered",
         payment: input.paymentMethod,
         item: input.lines
           .map((line) => `${line.quantity} × ${products.find((p) => p.id === line.productId)?.name ?? "Product"}`)
           .join(", "),
-        track: "Label pending",
+        track: "Awaiting packing",
       };
       orders = [order, ...orders];
       return clone(order);
@@ -171,6 +218,66 @@ export function createMockApi(latencyMs = 80): ApiClient {
       const next = { ...order, status };
       orders = orders.map((o) => (o.id === orderId ? next : o));
       log("Updated order status", orderId + " → " + status);
+      return clone(next);
+    },
+    async bookManualShipment(orderId: string, input: ManualShipmentInput) {
+      await wait();
+      const order = orders.find((o) => o.id === orderId);
+      if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
+      const courierName = (input.courierCompany === "Other Courier" ? input.customCourierName : input.courierCompany)?.trim();
+      if (!courierName) throw new ApiError(422, "VALIDATION_FAILED", "Enter the courier company name.");
+      const awb = input.awb.trim();
+      if (!awb) throw new ApiError(422, "VALIDATION_FAILED", "Enter the AWB / tracking number.");
+      const trackingUrl = input.trackingUrl?.trim() || undefined;
+      const notifiedAt = timestampLabel();
+      const preview = formatShipmentNotificationText({
+        customerName: order.customer,
+        orderNumber: order.id,
+        courierName,
+        awb,
+        trackingUrl,
+        expectedDeliveryDate: input.expectedDeliveryDate,
+      });
+      const next: StoreOrder = {
+        ...order,
+        status: "Shipped",
+        track: `${courierName} · ${awb}`,
+        shipment: {
+          id: order.shipment?.id ?? `shp-${order.id}`,
+          courierCompany: courierName,
+          awb,
+          ...(trackingUrl ? { trackingUrl } : {}),
+          dispatchDate: input.dispatchDate,
+          expectedDeliveryDate: input.expectedDeliveryDate,
+          ...(input.remarks?.trim() ? { remarks: input.remarks.trim() } : {}),
+          notifiedAt,
+          notificationEmailPreview: preview,
+        },
+      };
+      orders = orders.map((o) => (o.id === orderId ? next : o));
+      log("Booked courier & notified", `${orderId} · ${courierName} (${awb}) → Shipped`);
+      return clone(next);
+    },
+    async resendShipmentNotification(orderId: string) {
+      await wait();
+      const order = orders.find((o) => o.id === orderId);
+      if (!order) throw new ApiError(404, "ORDER_NOT_FOUND", "Order not found");
+      if (!order.shipment) throw new ApiError(404, "SHIPMENT_NOT_FOUND", "Save shipment details before resending the notification.");
+      const notifiedAt = timestampLabel();
+      const preview = formatShipmentNotificationText({
+        customerName: order.customer,
+        orderNumber: order.id,
+        courierName: order.shipment.courierCompany,
+        awb: order.shipment.awb,
+        trackingUrl: order.shipment.trackingUrl,
+        expectedDeliveryDate: order.shipment.expectedDeliveryDate,
+      });
+      const next: StoreOrder = {
+        ...order,
+        shipment: { ...order.shipment, notifiedAt, notificationEmailPreview: preview },
+      };
+      orders = orders.map((o) => (o.id === orderId ? next : o));
+      log("Resent shipment email", `${orderId} · ${order.shipment.courierCompany} (${order.shipment.awb})`);
       return clone(next);
     },
     async respondToQuote(quoteId) {

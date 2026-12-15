@@ -405,3 +405,149 @@ def test_engine_unit_behaviour():
     assert [stem(w) for w in ("batteries", "drones", "chargers", "4s", "glass", "box")] == ["battery", "drone", "charger", "4s", "glass", "box"]
     cats = {"chargers": {"charger"}, "batteries": {"battery"}, "drones": {"drone"}}
     assert head_category("charger for 6S batteries", cats) == {"chargers"} and head_category("a drone battery", cats) == {"batteries"}
+
+
+# ───────────────────────── AWS Bedrock + Titan Embeddings + pgvector ─────────────────────────
+def _unit_vec(hot_idx: int, second_idx: int | None = None, dims: int = 1024) -> list[float]:
+    v = [0.0] * dims
+    v[hot_idx] = 1.0
+    if second_idx is not None:
+        v[second_idx] = 0.25
+    norm = sum(x * x for x in v) ** 0.5
+    return [x / norm for x in v]
+
+
+def test_boto3_bedrock_client_adapter_and_errors():
+    import io
+    import json
+
+    from clients.bedrock_client import Boto3BedrockClient
+    from clients.exceptions import AssistantProviderTimeout, AssistantProviderUnavailable
+
+    class FakeRuntime:
+        def __init__(self, fail=None):
+            self.fail = fail
+            self.calls = []
+
+        def invoke_model(self, **kw):
+            self.calls.append(("embed", kw))
+            if self.fail:
+                raise self.fail
+            return {"body": io.BytesIO(json.dumps({"embedding": [0.1] * 1024}).encode())}
+
+        def converse(self, **kw):
+            self.calls.append(("converse", kw))
+            if self.fail:
+                raise self.fail
+            return {"output": {"message": {"content": [{"text": "Hello from Claude Haiku"}]}}}
+
+        def converse_stream(self, **kw):
+            self.calls.append(("stream", kw))
+            if self.fail:
+                raise self.fail
+            return {"stream": [{"contentBlockDelta": {"delta": {"text": "Hello "}}}, {"contentBlockDelta": {"delta": {"text": "world"}}}]}
+
+    rt = FakeRuntime()
+    client = Boto3BedrockClient(runtime=rt)
+    vec = client.embed("4S battery")
+    assert len(vec) == 1024 and rt.calls[0][1]["modelId"] == "amazon.titan-embed-text-v2:0"
+    assert json.loads(rt.calls[0][1]["body"]) == {"inputText": "4S battery", "dimensions": 1024, "normalize": True}
+    assert client.converse("sys", [{"role": "user", "content": [{"text": "hi"}]}]) == "Hello from Claude Haiku"
+    assert list(client.converse_stream("sys", [{"role": "user", "content": [{"text": "hi"}]}])) == ["Hello ", "world"]
+
+    with pytest.raises(AssistantProviderTimeout):
+        Boto3BedrockClient(runtime=FakeRuntime(TimeoutError("read timed out"))).embed("x")
+    with pytest.raises(AssistantProviderUnavailable):
+        Boto3BedrockClient(runtime=FakeRuntime(RuntimeError("service error"))).converse("s", [])
+
+
+def test_pgvector_sync_bedrock_engine_sse_stream_and_semantic_search(client, admin, db, monkeypatch):
+    import json
+
+    from clients.bedrock_client import BedrockClientFactory
+    from config import AppConfig
+
+    p_match = make_product(client, admin, name="AeroMax Quantum 4S Pack", description="Long endurance 4S pack for cinema drones.")
+    p_oos = make_product(client, admin, name="AeroMax Depleted Pack", description="Temporarily out of stock pack.", stock=0)
+
+    class FakeBedrock:
+        def __init__(self):
+            self.embed_calls = []
+            self.converse_calls = []
+            self.stream_calls = []
+
+        def embed(self, text, *, dimensions=None):
+            self.embed_calls.append(text)
+            low = text.lower()
+            if "aeromax quantum" in low or "long endurance" in low or "cinema" in low or "filmmaking" in low:
+                return _unit_vec(0)
+            if "depleted" in low:
+                return _unit_vec(1)
+            if "4s" in low or "battery" in low:
+                return _unit_vec(2)
+            return _unit_vec(3)
+
+        def converse(self, system, messages, *, max_tokens=None, temperature=0.2):
+            self.converse_calls.append((system, messages))
+            # Deliberately include an out-of-stock ID and a fake ID to verify server-side live validation filters them out.
+            return json.dumps({
+                "kind": "recommend",
+                "text": "I recommend the AeroMax Quantum 4S Pack for cinema drones.",
+                "productIds": [p_match["id"], p_oos["id"], "prd_nonexistent"],
+                "needsStaff": False,
+                "staffCategory": "other",
+            })
+
+        def converse_stream(self, system, messages, *, max_tokens=None, temperature=0.2):
+            self.stream_calls.append((system, messages))
+            meta = json.dumps({"kind": "recommend", "productIds": [p_match["id"], p_oos["id"]], "needsStaff": False, "staffCategory": "other"})
+            # Split across chunk boundaries including inside [[META: to verify trailer buffering.
+            full = f"Top pick: AeroMax Quantum 4S Pack.\n[[ME" + f"TA:{meta}]]"
+            for i in range(0, len(full), 7):
+                yield full[i : i + 7]
+
+    fake = FakeBedrock()
+    cfg = AppConfig.get()
+    BedrockClientFactory.override(fake)
+    monkeypatch.setattr(cfg, "knowledge_indexer", "pgvector")
+    monkeypatch.setattr(cfg, "assistant_provider", "bedrock")
+    try:
+        # 1. Knowledge sync writes 1024-dim vectors to knowledge_items via pgvector.
+        job = run_sync(client, admin)
+        assert job["status"] == "completed" and len(fake.embed_calls) >= 2
+        db.rollback()
+        dim = db.execute(text("SELECT vector_dims(embedding) FROM knowledge_items WHERE product_id = :p"), {"p": p_match["id"]}).scalar_one()
+        assert dim == 1024
+
+        # 2. Assistant /messages uses pgvector retrieval + BedrockEngine + live stock filtering.
+        cid, h, _ = start_chat(client)
+        r = say(client, cid, h, "cinema drone long endurance")
+        msg = r["message"]
+        assert msg["kind"] == "recommend"
+        assert [p["id"] for p in msg["products"]] == [p_match["id"]]  # p_oos and prd_nonexistent stripped by live check
+        assert "AeroMax Quantum" in msg["text"]
+        assert fake.converse_calls and "AeroMax Quantum" in fake.converse_calls[-1][0]
+
+        # 3. Staff topic still hands off directly without calling Bedrock.
+        before = len(fake.converse_calls)
+        staff_r = say(client, cid, h, "where is my order")
+        assert staff_r["signInRequired"] is True and len(fake.converse_calls) == before
+
+        # 4. Assistant SSE streaming endpoint streams deltas without leaking [[META: and ends with validated SendOut.
+        stream_resp = client.post(f"{API}/assistant/conversations/{cid}/messages/stream", json={"text": "cinema drone"}, headers=h)
+        assert stream_resp.status_code == 200 and stream_resp.headers["content-type"].startswith("text/event-stream")
+        raw_sse = stream_resp.text
+        assert "[[META:" not in raw_sse and "event: delta" in raw_sse and "event: done" in raw_sse
+        done_line = [ln for ln in raw_sse.splitlines() if ln.startswith("data: ")][-1]
+        done_payload = json.loads(done_line[len("data: "):])
+        assert done_payload["message"]["kind"] == "recommend"
+        assert [p["id"] for p in done_payload["message"]["products"]] == [p_match["id"]]
+        assert done_payload["message"]["text"] == "Top pick: AeroMax Quantum 4S Pack."
+
+        # 5. Catalogue /products?q=... falls back to pgvector semantic search when keyword search has no literal match.
+        sem_resp = client.get(f"{API}/products", params={"q": "filmmaking"})
+        assert sem_resp.status_code == 200
+        sem_ids = [p["id"] for p in sem_resp.json()["data"]]
+        assert p_match["id"] in sem_ids
+    finally:
+        BedrockClientFactory.reset()

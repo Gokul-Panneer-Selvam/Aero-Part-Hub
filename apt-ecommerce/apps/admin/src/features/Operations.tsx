@@ -3,13 +3,33 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Building2, Check, ChevronLeft, LifeBuoy, MessageSquareText, RotateCcw } from "lucide-react";
-import { useCustomers, useOrders, useQuotes, useReplacements, useResolveTicket, useRespondToQuote, useSupportTickets, useUpdateReplacementStatus } from "@aeroparthub/data";
+import {
+  Building2,
+  Check,
+  ChevronLeft,
+  Eye,
+  LifeBuoy,
+  MessageSquareText,
+  Package,
+  RotateCcw,
+  UserCheck,
+} from "lucide-react";
+import {
+  useCustomers,
+  useOrders,
+  useQuotes,
+  useReplacements,
+  useResolveTicket,
+  useRespondToQuote,
+  useSupportTickets,
+  useUpdateReplacementStatus,
+} from "@aeroparthub/data";
+import type { Customer, ReplacementRequest } from "@aeroparthub/types";
 import { formatMoney, isB2bOrder } from "@aeroparthub/utils";
 import { useToast } from "@/lib/useToast";
 import { Heading, IconCell, ListCard, LoadingBlock, PageButton, Status, Tabs, matches } from "@/components/ui";
 
-/* ───────────── Quotes ───────────── */
+/* ───────────── Bulk Quote Requests ───────────── */
 
 const QUOTE_TABS = ["New requests", "Fulfilled"] as const;
 
@@ -19,29 +39,77 @@ export function QuotesList() {
   const [tab, setTab] = useState<(typeof QUOTE_TABS)[number]>("New requests");
   const [query, setQuery] = useState("");
   const isNew = (status: string) => status === "Needs review";
-  const inTab = (t: (typeof QUOTE_TABS)[number]) => quotes.filter((q) => (t === "New requests" ? isNew(q.status) : !isNew(q.status)));
+  const inTab = (t: (typeof QUOTE_TABS)[number]) =>
+    quotes.filter((q) => (t === "New requests" ? isNew(q.status) : !isNew(q.status)));
   const visible = inTab(tab).filter((q) => matches(query, q.id, q.company, q.contact, q.product));
+
   return (
     <>
-      <Heading title="Bulk quote requests" subtitle="Review requests from business buyers and prepare a tailored quote." />
-      <Tabs tabs={QUOTE_TABS} value={tab} onChange={setTab} counts={{ "New requests": inTab("New requests").length, Fulfilled: inTab("Fulfilled").length }} />
-      <div style={{ marginTop: 12 }}>
+      <Heading
+        group="Orders"
+        title="Bulk quote requests"
+        subtitle="Review B2B requirements from procurement teams and mark fulfilled quotes once dispatched."
+      />
+      <section className="za-card za-b2b-requests">
+        <Tabs
+          tabs={QUOTE_TABS}
+          value={tab}
+          onChange={setTab}
+          counts={{ "New requests": inTab("New requests").length, Fulfilled: inTab("Fulfilled").length }}
+        />
         <ListCard query={query} onQuery={setQuery} count={visible.length} loading={isLoading}>
           <table>
-            <thead><tr><th>Reference</th><th>Company</th><th>Contact</th><th>Product</th><th>Qty</th><th>GSTIN</th><th>Timeline</th><th>Status</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Company</th>
+                <th>Contact</th>
+                <th>Product / Spec</th>
+                <th>Qty</th>
+                <th>GSTIN</th>
+                <th>Timeline</th>
+                <th>Status</th>
+              </tr>
+            </thead>
             <tbody>
               {visible.map((q) => (
-                <tr key={q.id} className="za-clickable-row" tabIndex={0} role="button" onClick={() => router.push(`/quotes/${q.id}`)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); router.push(`/quotes/${q.id}`); } }}>
-                  <td><span className="adm-order-link">{q.id}</span><small className="za-cell-sub">{q.date}</small></td>
-                  <td><IconCell icon={<Building2 size={14} />} title={q.company} /></td>
-                  <td>{q.contact}<small className="za-cell-sub">{q.email}</small></td>
-                  <td>{q.product}</td><td>{q.quantity}</td><td>{q.gstin || "—"}</td><td>{q.timeline}</td><td><Status>{q.status}</Status></td>
+                <tr
+                  key={q.id}
+                  className="za-clickable-row"
+                  tabIndex={0}
+                  role="button"
+                  onClick={() => router.push(`/quotes/${q.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      router.push(`/quotes/${q.id}`);
+                    }
+                  }}
+                >
+                  <td>
+                    <span className="za-link">{q.id}</span>
+                    <div className="za-cell-sub">{q.date}</div>
+                  </td>
+                  <td>
+                    <IconCell icon={<Building2 size={14} />} title={q.company} />
+                  </td>
+                  <td>
+                    <div className="za-cell-main">{q.contact}</div>
+                    <div className="za-cell-sub">{q.email}</div>
+                  </td>
+                  <td>{q.product}</td>
+                  <td>{q.quantity}</td>
+                  <td>{q.gstin || "—"}</td>
+                  <td>{q.timeline}</td>
+                  <td>
+                    <Status>{q.status}</Status>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </ListCard>
-      </div>
+      </section>
     </>
   );
 }
@@ -52,66 +120,302 @@ export function QuoteDetail({ quoteId }: { quoteId: string }) {
   const respond = useRespondToQuote();
   const { toast, show } = useToast();
   const quote = quotes.find((q) => q.id === quoteId);
+
   if (isLoading) return <LoadingBlock />;
-  if (!quote) return <div className="za-empty"><strong>Quote {quoteId} not found.</strong></div>;
-  const Field = ({ label, children }: { label: string; children: React.ReactNode }) => <div><small>{label}</small><b>{children}</b></div>;
-  return (
-    <>
-      <Heading title="Bulk quote requests" subtitle="Review the buyer’s submitted requirements and mark completed requests as fulfilled." />
-      <Link className="za-back-link" href="/quotes"><ChevronLeft size={14} /> Back to Bulk quote requests</Link>
-      <section className="adm-card adm-order-hero">
-        <div><h2 style={{ fontSize: 15 }}>{quote.id} · {quote.company}</h2><small style={{ color: "#7a869a", letterSpacing: 0, fontWeight: 500 }}>Customer-submitted form · {quote.date}</small></div>
-        <Status>{quote.status}</Status>
-      </section>
-      <section className="adm-card" style={{ marginTop: 14 }}>
-        <div className="adm-card-head"><div><h2>Submitted requirements</h2><small>Original details provided by the customer</small></div></div>
-        <div className="adm-card-body adm-kv">
-          <Field label="Company">{quote.company}</Field><Field label="Contact person">{quote.contact}</Field>
-          <Field label="Email">{quote.email}</Field><Field label="Phone">{quote.phone}</Field>
-          <Field label="GSTIN">{quote.gstin || "Not provided"}</Field><Field label="Requested product / configuration">{quote.product}</Field>
-          <Field label="Quantity">{quote.quantity} units</Field><Field label="Required timeline">{quote.timeline}</Field>
-          <Field label="Delivery location">{quote.deliveryLocation || "Not provided"}</Field><Field label="Submitted">{quote.date}</Field>
-          <div style={{ gridColumn: "1 / -1" }}><small>Additional notes</small><b>{quote.notes || "No notes."}</b></div>
+  if (!quote) {
+    return (
+      <div className="za-empty">
+        <strong>Quote {quoteId} not found.</strong>
+        <div style={{ marginTop: 12 }}>
+          <Link className="za-btn soft" href="/quotes">
+            Back to bulk quote requests
+          </Link>
         </div>
-      </section>
-      {quote.status === "Needs review" && (
-        <section className="adm-card" style={{ marginTop: 14 }}>
-          <div className="adm-card-head"><div><h2>Request fulfilment</h2><small>Mark completed when this request has been handled.</small></div></div>
-          <div className="adm-card-body">
-            <button className="adm-btn adm-btn-primary" disabled={respond.isPending} onClick={() => respond.mutate(quote.id, { onSuccess: () => { show("Quote response recorded and moved to Fulfilled."); setTimeout(() => router.push("/quotes"), 900); } })}>Mark as Fulfilled</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="za-focused-detail-page">
+      <div className="za-detail-top">
+        <Heading
+          group="Orders"
+          title="Bulk quote request"
+          subtitle="Inspect buyer requirements and mark fulfilled once Commercial Team completes outreach."
+        />
+        <Link className="za-back-link" href="/quotes">
+          <ChevronLeft size={14} /> Back to bulk quote requests
+        </Link>
+      </div>
+
+      <section className="za-card za-focused-detail">
+        <div className="za-card-head">
+          <div>
+            <div className="za-eyebrow">Submitted {quote.date}</div>
+            <h2>
+              {quote.id} · {quote.company}
+            </h2>
           </div>
-        </section>
-      )}
+          <Status>{quote.status}</Status>
+        </div>
+        <div className="za-card-body">
+          <div className="za-order-detail-pairs za-b2b-submission">
+            <div>
+              <small>Company</small>
+              <b>{quote.company}</b>
+            </div>
+            <div>
+              <small>Contact person</small>
+              <b>{quote.contact}</b>
+            </div>
+            <div>
+              <small>Email</small>
+              <b>{quote.email}</b>
+            </div>
+            <div>
+              <small>Phone</small>
+              <b>{quote.phone}</b>
+            </div>
+            <div>
+              <small>GSTIN</small>
+              <b>{quote.gstin || "Not provided"}</b>
+            </div>
+            <div>
+              <small>Requested product / configuration</small>
+              <b>{quote.product}</b>
+            </div>
+            <div>
+              <small>Quantity</small>
+              <b>{quote.quantity} units</b>
+            </div>
+            <div>
+              <small>Required timeline</small>
+              <b>{quote.timeline}</b>
+            </div>
+            <div>
+              <small>Delivery location</small>
+              <b>{quote.deliveryLocation || "Not provided"}</b>
+            </div>
+            <div>
+              <small>Submitted date</small>
+              <b>{quote.date}</b>
+            </div>
+            <div className="za-b2b-notes">
+              <small>Additional procurement notes</small>
+              <b>{quote.notes || "No extra notes submitted."}</b>
+            </div>
+          </div>
+        </div>
+
+        {quote.status === "Needs review" ? (
+          <div className="za-card-body" style={{ borderTop: "1px solid #e6ebf2" }}>
+            <div className="za-inline" style={{ justifyContent: "flex-end" }}>
+              <PageButton
+                primary
+                disabled={respond.isPending}
+                onClick={() =>
+                  respond.mutate(quote.id, {
+                    onSuccess: () => {
+                      show("Quote marked Fulfilled.");
+                      setTimeout(() => router.push("/quotes"), 800);
+                    },
+                  })
+                }
+              >
+                <Check size={13} /> Mark as Fulfilled
+              </PageButton>
+            </div>
+          </div>
+        ) : (
+          <div className="za-notice za-b2b-fulfilled-note">
+            <Check size={14} /> <span>This commercial quote has been fulfilled.</span>
+          </div>
+        )}
+      </section>
       {toast}
-    </>
+    </div>
   );
 }
 
-/* ───────────── Returns & replacements ───────────── */
+/* ───────────── Returns & Replacements ───────────── */
 
 export function Returns() {
   const { data: requests = [], isLoading } = useReplacements();
   const update = useUpdateReplacementStatus();
   const { toast, show } = useToast();
   const [query, setQuery] = useState("");
+  const [activeId, setActiveId] = useState<string | null>(null);
+
   const rows = requests.filter((r) => matches(query, r.id, r.orderId, r.customer, r.reason));
+  const active: ReplacementRequest | undefined = requests.find((r) => r.id === activeId);
+
+  if (active) {
+    return (
+      <div className="za-focused-detail-page">
+        <div className="za-detail-top">
+          <Heading
+            group="Orders"
+            title={`Replacement ${active.id}`}
+            subtitle={`Submitted ${active.submittedAt} · Linked to ${active.orderId}`}
+          />
+          <button type="button" className="za-back-link" onClick={() => setActiveId(null)}>
+            <ChevronLeft size={14} /> Back to replacements
+          </button>
+        </div>
+
+        <section className="za-card za-replacement-request">
+          <div className="za-card-head">
+            <div>
+              <div className="za-eyebrow">Replacement request</div>
+              <h2>
+                {active.id} · {active.product}
+              </h2>
+            </div>
+            <Status>{active.status}</Status>
+          </div>
+          <div className="za-card-body" style={{ display: "grid", gap: 16 }}>
+            <div className="za-order-detail-pairs">
+              <div>
+                <small>Original order</small>
+                <b>
+                  <Link className="za-link" href={`/orders/${active.orderId}`} style={{ marginTop: 0 }}>
+                    {active.orderId}
+                  </Link>
+                </b>
+              </div>
+              <div>
+                <small>Replacement reference</small>
+                <b>{active.replacementOrderId}</b>
+              </div>
+              <div>
+                <small>Customer</small>
+                <b>{active.customer}</b>
+              </div>
+              <div>
+                <small>Submitted at</small>
+                <b>{active.submittedAt}</b>
+              </div>
+            </div>
+
+            <div className="za-replacement-reason">
+              <small>Reported issue</small>
+              <b>{active.reason}</b>
+              <small>Customer explanation</small>
+              <p>{active.description}</p>
+              {active.mediaFiles?.length > 0 && (
+                <p style={{ marginTop: 10 }}>
+                  <strong>Evidence attachments:</strong> {active.mediaFiles.join(", ")}
+                </p>
+              )}
+            </div>
+
+            <div className="za-replacement-decision">
+              <Link className="za-btn soft" href={`/orders/${active.orderId}`}>
+                Open linked order {active.orderId}
+              </Link>
+              <PageButton
+                soft
+                onClick={() =>
+                  update.mutate(
+                    { id: active.id, status: "Information needed" },
+                    { onSuccess: () => show(`More information requested for ${active.id}.`) }
+                  )
+                }
+              >
+                Request info
+              </PageButton>
+              <button
+                type="button"
+                className="za-btn za-replacement-approve"
+                onClick={() =>
+                  update.mutate(
+                    { id: active.id, status: "Replacement approved" },
+                    { onSuccess: () => show(`${active.id} approved for replacement dispatch.`) }
+                  )
+                }
+              >
+                <Check size={13} /> Approve replacement
+              </button>
+            </div>
+          </div>
+        </section>
+        {toast}
+      </div>
+    );
+  }
+
   return (
     <>
-      <Heading title="Replacements" subtitle="Review replacement requests raised from customer orders." />
-      <ListCard query={query} onQuery={setQuery} count={rows.length} loading={isLoading} empty={<div className="za-empty-state"><RotateCcw size={20} /><strong>No replacement requests yet</strong><small>Requests raised from a customer’s order page appear here.</small></div>}>
+      <Heading
+        group="Orders"
+        title="Replacements"
+        subtitle="Inspect damage claims, media evidence, and dispatch approvals linked to orders."
+      />
+      <ListCard
+        query={query}
+        onQuery={setQuery}
+        count={rows.length}
+        loading={isLoading}
+        empty={
+          <div className="za-empty">
+            <RotateCcw size={20} style={{ margin: "0 auto 8px", opacity: 0.55 }} />
+            <strong>No replacement requests yet</strong>
+            <div className="za-cell-sub">Requests raised from customer order pages appear here.</div>
+          </div>
+        }
+      >
         <table>
-          <thead><tr><th>Request</th><th>Order</th><th>Customer</th><th>Reason</th><th>Status</th><th>Actions</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Request</th>
+              <th>Order</th>
+              <th>Customer</th>
+              <th>Reason</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id}>
-                <td><IconCell icon={<RotateCcw size={14} />} title={r.id} sub={`${r.replacementOrderId} · ${r.submittedAt}`} /></td>
-                <td><Link className="adm-order-link" href={`/orders/${r.orderId}`}>{r.orderId}</Link></td><td>{r.customer}</td>
-                <td>{r.reason}<small className="za-cell-sub">{r.description}</small></td>
-                <td><Status>{r.status}</Status></td>
-                <td><div className="za-inline-actions">
-                  <button className="adm-mini" onClick={() => update.mutate({ id: r.id, status: "Replacement approved" }, { onSuccess: () => show(`${r.id} approved.`) })}>Approve</button>
-                  <button className="adm-mini" onClick={() => update.mutate({ id: r.id, status: "Information needed" }, { onSuccess: () => show(`More information requested for ${r.id}.`) })}>Need info</button>
-                </div></td>
+              <tr key={r.id} className="za-clickable-row" onClick={() => setActiveId(r.id)}>
+                <td>
+                  <IconCell
+                    icon={<RotateCcw size={14} />}
+                    title={r.id}
+                    sub={`${r.replacementOrderId} · ${r.submittedAt}`}
+                  />
+                </td>
+                <td onClick={(e) => e.stopPropagation()}>
+                  <Link className="za-link" href={`/orders/${r.orderId}`}>
+                    {r.orderId}
+                  </Link>
+                </td>
+                <td>{r.customer}</td>
+                <td>
+                  <div className="za-cell-main">{r.reason}</div>
+                  <div className="za-cell-sub">{r.description}</div>
+                </td>
+                <td>
+                  <Status>{r.status}</Status>
+                </td>
+                <td onClick={(e) => e.stopPropagation()}>
+                  <div className="za-inline">
+                    <button className="za-mini" onClick={() => setActiveId(r.id)}>
+                      <Eye size={12} /> Inspect
+                    </button>
+                    <button
+                      className="za-mini"
+                      onClick={() =>
+                        update.mutate(
+                          { id: r.id, status: "Replacement approved" },
+                          { onSuccess: () => show(`${r.id} approved.`) }
+                        )
+                      }
+                    >
+                      Approve
+                    </button>
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -126,24 +430,175 @@ export function Returns() {
 
 export function Customers() {
   const { data: customers = [], isLoading } = useCustomers();
+  const { data: orders = [] } = useOrders();
   const [query, setQuery] = useState("");
   const [type, setType] = useState("All");
-  const rows = customers.filter((c) => matches(query, c.name, c.email) && (type === "All" || (type === "Business" ? c.type === "B2B" : c.type !== "B2B")));
+  const [selected, setSelected] = useState<Customer | null>(null);
+
+  const rows = customers.filter(
+    (c) => matches(query, c.name, c.email) && (type === "All" || (type === "Business" ? c.type === "B2B" : c.type !== "B2B"))
+  );
+  const customerOrders = selected
+    ? orders.filter((o) => o.customerEmail === selected.email || o.customer === selected.name)
+    : [];
+
+  if (selected) {
+    return (
+      <div className="za-focused-detail-page">
+        <div className="za-detail-top">
+          <Heading
+            group="Customers"
+            title={selected.name}
+            subtitle={selected.email}
+          />
+          <button type="button" className="za-back-link" onClick={() => setSelected(null)}>
+            <ChevronLeft size={14} /> Back to customers
+          </button>
+        </div>
+
+        <section className="za-card za-focused-detail">
+          <div className="za-card-head">
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <span className="za-thumb" style={{ fontWeight: 700 }}>
+                {selected.initials}
+              </span>
+              <div>
+                <h2>{selected.name}</h2>
+                <small>{selected.email}</small>
+              </div>
+            </div>
+            <span className="za-pill neutral">
+              {selected.type === "B2B" ? "Business Buyer" : "Consumer Account"}
+            </span>
+          </div>
+          <div className="za-card-body">
+            <div className="za-order-detail-pairs">
+              <div>
+                <small>Account classification</small>
+                <b>{selected.type === "B2B" ? "Business Buyer (B2B)" : "Consumer (B2C)"}</b>
+              </div>
+              <div>
+                <small>Total orders placed</small>
+                <b>{selected.orders}</b>
+              </div>
+              <div>
+                <small>Lifetime spend</small>
+                <b>{formatMoney(selected.value)}</b>
+              </div>
+              <div>
+                <small>Primary email</small>
+                <b>{selected.email}</b>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="za-card">
+          <div className="za-card-head">
+            <div>
+              <h2>Order history</h2>
+              <small>{customerOrders.length} linked order(s) in queue</small>
+            </div>
+          </div>
+          {customerOrders.length === 0 ? (
+            <div className="za-empty">
+              <strong>No linked orders in the active queue</strong>
+            </div>
+          ) : (
+            <div className="za-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Order ID</th>
+                    <th>Date</th>
+                    <th>Items</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {customerOrders.map((o) => (
+                    <tr key={o.id}>
+                      <td>
+                        <Link className="za-link" href={`/orders/${o.id}`}>
+                          {o.id}
+                        </Link>
+                      </td>
+                      <td>{o.date}</td>
+                      <td>{o.item}</td>
+                      <td>
+                        <b>{formatMoney(o.total)}</b>
+                      </td>
+                      <td>
+                        <Status>{o.status}</Status>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <>
-      <Heading title="Customer list" subtitle="Consumer and business accounts with order history." />
+      <Heading
+        group="Customers"
+        title="Customer directory"
+        subtitle="Consumer and business buyer accounts with lifetime order totals."
+      />
       <ListCard
-        query={query} onQuery={setQuery} count={rows.length} loading={isLoading}
-        filters={<select className="adm-select-sm" aria-label="Customer type" value={type} onChange={(e) => setType(e.target.value)}><option>All</option><option>Consumer</option><option>Business</option></select>}
+        query={query}
+        onQuery={setQuery}
+        count={rows.length}
+        loading={isLoading}
+        filters={
+          <select
+            className="za-filter-input"
+            style={{ flex: "0 0 auto", minWidth: 145, minHeight: 34, padding: "0 10px" }}
+            aria-label="Customer type"
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+          >
+            <option>All</option>
+            <option>Consumer</option>
+            <option>Business</option>
+          </select>
+        }
       >
         <table>
-          <thead><tr><th>Customer</th><th>Email</th><th>Orders</th><th>Lifetime value</th><th>Account type</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>Email</th>
+              <th>Orders</th>
+              <th>Lifetime value</th>
+              <th>Account type</th>
+              <th>Profile</th>
+            </tr>
+          </thead>
           <tbody>
             {rows.map((c) => (
-              <tr key={c.email}>
-                <td><span className="adm-cust"><span className="adm-thumb">{c.initials}</span><b>{c.name}</b></span></td>
-                <td>{c.email}</td><td>{c.orders}</td><td><b>{formatMoney(c.value)}</b></td>
-                <td><span className="adm-type">{c.type === "B2B" ? "Business Buyer" : "B2C"}</span></td>
+              <tr key={c.email} className="za-clickable-row" onClick={() => setSelected(c)}>
+                <td>
+                  <IconCell icon={<UserCheck size={14} />} title={c.name} sub={c.initials} />
+                </td>
+                <td>{c.email}</td>
+                <td>{c.orders}</td>
+                <td>
+                  <b>{formatMoney(c.value)}</b>
+                </td>
+                <td>
+                  <span className="za-pill neutral">{c.type === "B2B" ? "Business Buyer" : "B2C"}</span>
+                </td>
+                <td onClick={(e) => e.stopPropagation()}>
+                  <button className="za-mini" onClick={() => setSelected(c)}>
+                    View profile
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -153,7 +608,7 @@ export function Customers() {
   );
 }
 
-/* ───────────── Support ───────────── */
+/* ───────────── Support Tickets ───────────── */
 
 const TICKET_TABS = ["New tickets", "Resolved tickets"] as const;
 
@@ -164,69 +619,265 @@ export function Support() {
   const [tab, setTab] = useState<(typeof TICKET_TABS)[number]>("New tickets");
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
-  const inTab = (t: (typeof TICKET_TABS)[number]) => tickets.filter((x) => (t === "New tickets" ? x.status !== "Resolved" : x.status === "Resolved"));
+  const [replyText, setReplyText] = useState("");
+
+  const inTab = (t: (typeof TICKET_TABS)[number]) =>
+    tickets.filter((x) => (t === "New tickets" ? x.status !== "Resolved" : x.status === "Resolved"));
   const rows = inTab(tab).filter((x) => matches(query, x.id, x.customer, x.issue, x.orderId));
   const active = tickets.find((x) => x.id === activeId);
 
+  if (active) {
+    return (
+      <div className="za-ticket-detail">
+        <div className="za-detail-top">
+          <Heading
+            group="Customers"
+            title={`Ticket ${active.id}`}
+            subtitle={`Order ${active.orderId} · Received ${active.time}`}
+          />
+          <button type="button" className="za-back-link" onClick={() => setActiveId(null)}>
+            <ChevronLeft size={14} /> Back to tickets
+          </button>
+        </div>
+
+        <section className="za-card">
+          <div className="za-card-head">
+            <div>
+              <h2>{active.issue}</h2>
+              <small>Customer service thread</small>
+            </div>
+            <Status>{active.status}</Status>
+          </div>
+          <div className="za-card-body">
+            <div className="za-ticket-context">
+              <div>
+                <small>Customer name</small>
+                <b>{active.customer}</b>
+              </div>
+              <div>
+                <small>Customer email</small>
+                <b>{active.email}</b>
+              </div>
+              <div>
+                <small>Linked order</small>
+                <b>
+                  <Link className="za-link" href={`/orders/${active.orderId}`} style={{ marginTop: 0 }}>
+                    {active.orderId}
+                  </Link>
+                </b>
+              </div>
+            </div>
+
+            {active.status === "Resolved" && (
+              <div className="za-ticket-resolver" style={{ marginTop: 14 }}>
+                <small>Resolved by</small>
+                <b>Support Desk</b>
+              </div>
+            )}
+
+            <div className="za-chat-history" style={{ marginTop: 16 }}>
+              <div className="za-chat-message is-customer">
+                <div className="za-chat-message-head">
+                  <b>{active.customer}</b>
+                  <time>{active.time}</time>
+                </div>
+                <p>
+                  {active.issue} — regarding order {active.orderId}. Please share an update.
+                </p>
+              </div>
+              <div className="za-chat-message is-assistant">
+                <div className="za-chat-message-head">
+                  <b>AeroPartHub Support Desk</b>
+                  <time>Queued</time>
+                </div>
+                <p>
+                  Hello {active.customer}, we have linked your inquiry to order {active.orderId}. Use the composer below to email an update or mark the ticket resolved.
+                </p>
+              </div>
+            </div>
+
+            <div className="za-field" style={{ marginTop: 16 }}>
+              <label>
+                Support reply
+                <textarea
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder={`Write a response to ${active.email}…`}
+                />
+              </label>
+            </div>
+
+            <div className="za-inline" style={{ marginTop: 12 }}>
+              <PageButton
+                primary
+                onClick={() => {
+                  if (!replyText.trim()) return show("Enter a reply message first.");
+                  show(`Reply sent to ${active.email} for ${active.id}.`);
+                  setReplyText("");
+                }}
+              >
+                <MessageSquareText size={13} /> Send reply
+              </PageButton>
+              {active.status !== "Resolved" && (
+                <PageButton
+                  soft
+                  onClick={() =>
+                    resolve.mutate(active.id, { onSuccess: () => show(`${active.id} resolved.`) })
+                  }
+                >
+                  <Check size={13} /> Resolve ticket
+                </PageButton>
+              )}
+            </div>
+          </div>
+        </section>
+        {toast}
+      </div>
+    );
+  }
+
   return (
     <>
-      <Heading title="Tickets" subtitle="Order-linked requests from customers. Newest first." />
-      <Tabs tabs={TICKET_TABS} value={tab} onChange={setTab} counts={{ "New tickets": inTab("New tickets").length, "Resolved tickets": inTab("Resolved tickets").length }} />
-      <div style={{ marginTop: 12 }}>
+      <Heading
+        group="Customers"
+        title="Support tickets"
+        subtitle="Order-linked inquiries from storefront customers, newest first."
+      />
+      <section className="za-card za-ticket-queue">
+        <Tabs
+          tabs={TICKET_TABS}
+          value={tab}
+          onChange={setTab}
+          counts={{ "New tickets": inTab("New tickets").length, "Resolved tickets": inTab("Resolved tickets").length }}
+        />
         <ListCard query={query} onQuery={setQuery} count={rows.length} loading={isLoading}>
           <table>
-            <thead><tr><th>Ticket</th><th>Customer</th><th>Issue</th><th>Received</th><th>Status</th><th>Order</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Ticket</th>
+                <th>Customer</th>
+                <th>Issue</th>
+                <th>Received</th>
+                <th>Status</th>
+                {tab === "Resolved tickets" && <th>Resolved by</th>}
+                <th>Order</th>
+              </tr>
+            </thead>
             <tbody>
               {rows.map((x) => (
-                <tr key={x.id} className="za-clickable-row" onClick={() => setActiveId(x.id)}>
-                  <td><span className="adm-order-link">{x.id}</span></td>
-                  <td><IconCell icon={<LifeBuoy size={14} />} title={x.customer} /></td>
-                  <td>{x.issue}</td><td>{x.time}</td><td><Status>{x.status}</Status></td>
-                  <td><Link className="adm-order-link" href={`/orders/${x.orderId}`} onClick={(e) => e.stopPropagation()}>{x.orderId}</Link></td>
+                <tr
+                  key={x.id}
+                  className="za-clickable-row"
+                  onClick={() => {
+                    setActiveId(x.id);
+                    setReplyText("");
+                  }}
+                >
+                  <td>
+                    <span className="za-link">{x.id}</span>
+                  </td>
+                  <td>
+                    <IconCell icon={<LifeBuoy size={14} />} title={x.customer} sub={x.email} />
+                  </td>
+                  <td>{x.issue}</td>
+                  <td>{x.time}</td>
+                  <td>
+                    <Status>{x.status}</Status>
+                  </td>
+                  {tab === "Resolved tickets" && <td>Support Desk</td>}
+                  <td onClick={(e) => e.stopPropagation()}>
+                    <Link className="za-link" href={`/orders/${x.orderId}`}>
+                      {x.orderId}
+                    </Link>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </ListCard>
-      </div>
-      {active && (
-        <section className="adm-card" style={{ marginTop: 14 }}>
-          <div className="adm-card-head"><div><h2>Ticket {active.id}</h2><small>Order-linked support · {active.orderId}</small></div><Status>{active.status}</Status></div>
-          <div className="adm-card-body">
-            <div className="za-ticket-customer"><span className="za-avatar">{active.customer.split(" ").map((p) => p[0]).slice(0, 2).join("")}</span><span><strong>{active.customer}</strong><small>{active.email} · Order {active.orderId}</small></span></div>
-            <div className="za-order-ticket-summary"><div className="za-eyebrow">Customer request</div><strong>{active.issue}</strong><p>Customer asked for help with this order and requested a call from the support team.</p></div>
-            <div className="za-inline-actions">
-              <PageButton primary onClick={() => show(`Reply composer opened for ${active.id}.`)}><MessageSquareText size={13} /> Reply to customer</PageButton>
-              {active.status !== "Resolved" && <PageButton onClick={() => resolve.mutate(active.id, { onSuccess: () => show(`${active.id} resolved.`) })}><Check size={13} /> Resolve ticket</PageButton>}
-              <PageButton onClick={() => setActiveId(null)}>Close</PageButton>
-            </div>
-          </div>
-        </section>
-      )}
+      </section>
       {toast}
     </>
   );
 }
 
-/* ───────────── B2B orders ───────────── */
+/* ───────────── B2B Orders ───────────── */
 
 export function B2bOrders() {
   const router = useRouter();
   const { data: orders = [], isLoading } = useOrders();
   const { data: customers = [] } = useCustomers();
   const [query, setQuery] = useState("");
-  const b2b = orders.filter((o) => isB2bOrder(o, customers)).filter((o) => matches(query, o.id, o.customer, o.item));
+  const b2b = orders
+    .filter((o) => isB2bOrder(o, customers))
+    .filter((o) => matches(query, o.id, o.customer, o.item));
+
   return (
     <>
-      <Heading title="B2B orders" subtitle="Orders placed by business buyers (GST invoices on file)." />
-      <ListCard query={query} onQuery={setQuery} count={b2b.length} loading={isLoading} empty={<div className="za-empty-state"><strong>No business orders yet</strong></div>}>
+      <Heading
+        group="Orders"
+        title="B2B orders"
+        subtitle="Commercial and institutional orders placed under verified business accounts."
+      />
+      <ListCard
+        query={query}
+        onQuery={setQuery}
+        count={b2b.length}
+        loading={isLoading}
+        empty={
+          <div className="za-empty">
+            <Package size={20} style={{ margin: "0 auto 8px", opacity: 0.55 }} />
+            <strong>No business orders yet</strong>
+          </div>
+        }
+      >
         <table>
-          <thead><tr><th>Order</th><th>Business</th><th>Date</th><th>Total</th><th>Status</th><th>Payment</th><th>Tracking</th></tr></thead>
-          <tbody>{b2b.map((o) => (
-            <tr key={o.id} className="za-clickable-row" tabIndex={0} role="button" onClick={() => router.push(`/orders/${o.id}`)}>
-              <td><span className="adm-order-link">{o.id}</span></td><td><IconCell icon={<Building2 size={14} />} title={o.customer} sub={o.item} /></td><td>{o.date}</td><td><b>{formatMoney(o.total)}</b></td><td><Status>{o.status}</Status></td><td>{o.payment}</td><td>{o.track}</td>
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>Business</th>
+              <th>Date</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th>Payment</th>
+              <th>Tracking</th>
             </tr>
-          ))}</tbody>
+          </thead>
+          <tbody>
+            {b2b.map((o) => (
+              <tr
+                key={o.id}
+                className="za-clickable-row"
+                tabIndex={0}
+                role="button"
+                onClick={() => router.push(`/orders/${o.id}`)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    router.push(`/orders/${o.id}`);
+                  }
+                }}
+              >
+                <td>
+                  <Link className="za-link" href={`/orders/${o.id}`} onClick={(e) => e.stopPropagation()}>
+                    {o.id}
+                  </Link>
+                </td>
+                <td>
+                  <IconCell icon={<Building2 size={14} />} title={o.customer} sub={o.item} />
+                </td>
+                <td>{o.date}</td>
+                <td>
+                  <b>{formatMoney(o.total)}</b>
+                </td>
+                <td>
+                  <Status>{o.status}</Status>
+                </td>
+                <td>{o.payment}</td>
+                <td>{o.track}</td>
+              </tr>
+            ))}
+          </tbody>
         </table>
       </ListCard>
     </>

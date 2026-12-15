@@ -75,12 +75,25 @@ export function createAuthApi(http: Http): AuthApi {
   };
 }
 
-/** In-memory accounts for mock mode, with the same results and error codes as the backend (demo: any email; password "Password@123"; staff "admin123"; any six-digit code). */
-export function createMockAuthApi(): AuthApi {
-  const users = new Map<string, { fullName: string; password: string }>();
-  let current: SessionInfo | null = null;
+/** In-memory accounts for mock mode, with the same results and error codes as the backend (demo: arjun.m@example.in / Password@123; staff "admin123"; any six-digit code). */
+export function createMockAuthApi(onSessionChange?: (session: SessionInfo | null) => void): AuthApi {
+  const defaultEmail = "arjun.m@example.in";
+  const defaultName = "Arjun Mehta";
+  const users = new Map<string, { fullName: string; password: string }>([
+    [defaultEmail, { fullName: defaultName, password: "Password@123" }],
+  ]);
   const user = (email: string, fullName: string): CustomerUser => ({ id: `cus_mock_${email}`, email, fullName, emailVerified: true });
-  const sign = (u: SessionInfo["user"], realm: "customer" | "staff" = "customer"): SessionInfo => (current = { realm, expiresAt: new Date(Date.now() + 3_600_000).toISOString(), user: u });
+  let current: SessionInfo | null = {
+    realm: "customer",
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    user: user(defaultEmail, defaultName),
+  };
+  onSessionChange?.(current);
+  const sign = (u: SessionInfo["user"], realm: "customer" | "staff" = "customer"): SessionInfo => {
+    current = { realm, expiresAt: new Date(Date.now() + 3_600_000).toISOString(), user: u };
+    onSessionChange?.(current);
+    return current;
+  };
   const challenge = (email: string): OtpChallenge => ({ challengeId: `chl_mock_${email}`, channel: "email", maskedRecipient: email.replace(/^(.).*(@.*)$/, "$1***$2"), expiresAt: new Date(Date.now() + 600_000).toISOString(), resendAvailableAt: new Date(Date.now() + 30_000).toISOString() });
   const emailOf = (id: string) => id.replace("chl_mock_", "");
   return {
@@ -91,7 +104,9 @@ export function createMockAuthApi(): AuthApi {
     async verifyOtp(challengeId, code) {
       if (!/^\d{6}$/.test(code)) throw new ApiError(422, "OTP_INVALID", "That code is not right.");
       const email = emailOf(challengeId);
-      return users.has(email.toLowerCase()) ? { kind: "signedIn", session: sign(user(email, users.get(email.toLowerCase())!.fullName)) } : { kind: "registration", registrationToken: `reg_mock_${email}` };
+      const existing = users.get(email.toLowerCase());
+      if (existing) return { kind: "signedIn", session: sign(user(email, existing.fullName)) };
+      return { kind: "registration", registrationToken: `reg_mock_${email}` };
     },
     async resendOtp(challengeId) {
       return challenge(emailOf(challengeId));
@@ -107,6 +122,9 @@ export function createMockAuthApi(): AuthApi {
       return sign(user(email, u.fullName));
     },
     async startLoginOtp(email) {
+      if (!users.has(email.toLowerCase())) {
+        users.set(email.toLowerCase(), { fullName: email.split("@")[0] || "Builder", password: "Password@123" });
+      }
       return challenge(email);
     },
     async staffLogin(email, password) {
@@ -125,6 +143,7 @@ export function createMockAuthApi(): AuthApi {
     },
     async logout() {
       current = null;
+      onSessionChange?.(null);
     },
   };
 }

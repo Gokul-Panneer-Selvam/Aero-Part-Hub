@@ -403,3 +403,57 @@ def test_expired_order_emails_the_customer_and_cli_mark_paid_is_dev_only(client,
     monkeypatch.setattr(AppConfig.get(), "app_env", "production")
     with pytest.raises(SystemExit, match="disabled in production"):
         mark_paid(second["orderNumber"])
+
+
+def test_manual_courier_booking_auto_ships_sends_template_resends_and_supports_replaced(client, admin):
+    email, h, order, _ = new_order(client, admin)
+    number = order["orderNumber"]
+    pay(number)
+    assert move(client, admin, number, "processing").status_code == 200
+
+    # Book manual courier directly from processing, without optional trackingUrl
+    r = ship(
+        client,
+        admin,
+        number,
+        awb="BD-998877",
+        carrier="Blue Dart",
+        dispatchDate="2026-12-15",
+        expectedDeliveryDate="2026-12-18",
+        remarks="Fragile batteries inside",
+    )
+    assert r.status_code == 201, r.text
+    data = r.json()["data"]
+    assert data["status"] == "shipped"
+    sh = data["shipments"][0]
+    assert sh["carrierName"] == "Blue Dart"
+    assert sh["dispatchDate"] == "2026-12-15"
+    assert sh["expectedDeliveryDate"] == "2026-12-18"
+    assert sh["remarks"] == "Fragile batteries inside"
+    assert sh["trackingUrl"] is None
+    assert sh["lastNotifiedAt"]
+
+    sent = mails(email, "order_shipped")
+    assert len(sent) == 1
+    body = sent[0].text
+    assert f"Your AeroPartHub order #{number} has been shipped through Blue Dart." in body
+    assert "Tracking Number: BD-998877" in body
+    assert "Track Your Order:" not in body
+    assert "Expected Delivery: 18 Dec 2026" in body
+    assert "Powering Every Flight Forward" in body
+
+    # Resend notification from admin dashboard
+    resend = client.post(f"{API}/admin/orders/{number}/shipments/{sh['id']}/resend-notification", headers=admin)
+    assert resend.status_code == 200, resend.text
+    assert len(mails(email, "order_shipped")) == 2
+
+    # Customer can see carrierName & dates, not internal remarks
+    cust_view = detail(client, h, number)
+    assert cust_view["shipments"][0]["carrierName"] == "Blue Dart"
+    assert cust_view["shipments"][0]["expectedDeliveryDate"] == "2026-12-18"
+    assert "remarks" not in cust_view["shipments"][0]
+
+    # Mark delivered then replaced
+    assert scan(client, admin, number, sh["id"], "delivered").status_code == 200
+    rep = move(client, admin, number, "replaced", note="Replaced after verified defect")
+    assert rep.status_code == 200 and rep.json()["data"]["status"] == "replaced"

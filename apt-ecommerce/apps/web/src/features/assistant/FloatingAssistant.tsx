@@ -26,7 +26,7 @@ export function FloatingAssistant() {
   }, [expanded, setExpanded]);
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [messages, open, expanded]);
 
   const greeting = pathname.startsWith("/products");
@@ -48,9 +48,9 @@ export function FloatingAssistant() {
           <div className="za-floating-chat-messages" ref={listRef} role="log" aria-live="polite">
             {messages.slice(-8).map((message) => <ChatMessage key={message.id} message={message} surface="floating" />)}
           </div>
-          <form className="za-floating-chat-form" onSubmit={(event) => { event.preventDefault(); if (draft.trim()) send.mutate(draft.trim()); setDraft(""); }}>
+          <form className="za-floating-chat-form" onSubmit={(event) => { event.preventDefault(); if (!send.isPending && draft.trim()) { send.mutate(draft.trim()); setDraft(""); } }}>
             <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Ask about a product or part..." aria-label="Message the product guide" />
-            <button type="submit" aria-label="Send message"><Send size={15} /></button>
+            <button type="submit" disabled={send.isPending} aria-label="Send message"><Send size={15} /></button>
           </form>
         </section>
       ) : (

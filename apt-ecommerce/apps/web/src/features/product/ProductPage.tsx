@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, BadgeCheck, ChevronRight, FileText, Heart, LifeBuoy, MapPin, RotateCcw, ShieldCheck, ShoppingCart, Star, Truck } from "lucide-react";
+import { ArrowRight, BadgeCheck, ChevronRight, FileText, Heart, LifeBuoy, RotateCcw, ShieldCheck, ShoppingCart, Star, Truck } from "lucide-react";
 import { formatPaise } from "@aeroparthub/types";
 import type { ProductCard as Card } from "@aeroparthub/types";
-import { useAddToCart as useAddMutation, useProductDetail, useRelatedProducts, useShop } from "@aeroparthub/data";
-import { useQuery } from "@tanstack/react-query";
+import { useAddToCart as useAddMutation, useProductDetail, useRelatedProducts } from "@aeroparthub/data";
 import { useUiStore, useSavedProductsStore } from "@aeroparthub/store";
 import { errorMessage } from "@aeroparthub/utils";
 import { LoadingBlock, PageButton, Status } from "@/components/common/ui";
@@ -17,7 +16,6 @@ import { ProductInfo, type InfoTab } from "./ProductInfo";
 
 export function ProductPage({ idOrSlug }: { idOrSlug: string }) {
   const nav = useNav();
-  const shop = useShop();
   const showToast = useUiStore((s) => s.showToast);
   const addToCart = useAddToCart();
   const buyNow = useAddMutation();
@@ -28,14 +26,6 @@ export function ProductPage({ idOrSlug }: { idOrSlug: string }) {
 
   const [quantity, setQuantity] = useState(1);
   const [tab, setTab] = useState<InfoTab>("details");
-  const [pinEditing, setPinEditing] = useState(false);
-  const [pinCode, setPinCode] = useState("");
-  const [checkedPin, setCheckedPin] = useState<string | null>(null);
-  const delivery = useQuery({
-    queryKey: ["shop", "delivery", idOrSlug, checkedPin, quantity],
-    queryFn: () => shop.checkDelivery(idOrSlug, checkedPin!, quantity),
-    enabled: !!checkedPin,
-  });
 
   if (isLoading) return <LoadingBlock label="Loading product…" />;
   if (!product) {
@@ -57,7 +47,6 @@ export function ProductPage({ idOrSlug }: { idOrSlug: string }) {
   const gst = price.sellingPaise - base;
   const half = Math.round(gst / 2);
   const maxQty = availability.available > 0 ? availability.available : 100;
-  const dlv = delivery.data;
 
   return (
     <>
@@ -126,25 +115,10 @@ export function ProductPage({ idOrSlug }: { idOrSlug: string }) {
           <div className="za-pincode-box">
             <div className="za-delivery-heading">
               <span><Truck size={15} /><strong>Delivery information</strong></span>
-              <button onClick={() => setPinEditing((e) => !e)}>{pinEditing || !checkedPin ? (pinEditing ? "Cancel" : "Check") : "Change"}</button>
             </div>
-            {(pinEditing || !checkedPin) ? (
-              <label>
-                <input value={pinCode} onChange={(e) => setPinCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Enter delivery pincode" inputMode="numeric" />
-                <button className="za-mini-button" onClick={() => { if (pinCode.length === 6) { setCheckedPin(pinCode); setPinEditing(false); } else showToast("Enter a valid 6-digit pincode."); }}>Check</button>
-              </label>
-            ) : (
-              <div className="za-delivery-location"><MapPin size={13} /><span>Delivering to <strong>{checkedPin}</strong></span></div>
-            )}
             <div className="za-delivery-estimate">
               <strong>Estimated delivery</strong>
-              <span>
-                {!checkedPin ? "Enter your pincode for an estimate"
-                  : delivery.isLoading ? "Checking…"
-                  : delivery.error ? errorMessage(delivery.error)
-                  : dlv?.serviceable ? `${dlv.etaDays?.min ?? ""}–${dlv.etaDays?.max ?? ""} business days · ${dlv.freeShipping ? "free shipping" : dlv.shippingPaise != null ? formatPaise(dlv.shippingPaise) + " shipping" : ""}`
-                  : "We do not deliver to this pincode yet."}
-              </span>
+              <span>Delivery in 3–5 business days</span>
             </div>
           </div>
         </section>

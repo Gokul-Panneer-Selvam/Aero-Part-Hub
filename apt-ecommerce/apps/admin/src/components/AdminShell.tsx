@@ -3,7 +3,7 @@
 import { useEffect, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, Building2, ChevronDown, Headphones, Layers3, LayoutDashboard, LogOut, Menu, Package, Search, Shield, ShieldCheck, Sparkles, TicketPercent, Users, Warehouse, type LucideIcon } from "lucide-react";
+import { Bell, Building2, ChevronDown, ExternalLink, Headphones, Layers3, LayoutDashboard, LogOut, Menu, Package, Search, Shield, ShieldAlert, Sparkles, TicketPercent, Users, Warehouse, type LucideIcon } from "lucide-react";
 import { useAdminStore } from "@aeroparthub/store";
 import { adminHomeFor, adminNavGroupsFor, adminSegment, canOpen, type AdminPageId } from "@aeroparthub/utils";
 import { STORE_URL } from "@/lib/config";
@@ -28,7 +28,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(true);
   const [width, setWidth] = useState(260);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
-  const [hydrated, setHydrated] = useState(() => useAdminStore.persist.hasHydrated());
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     try {
@@ -39,14 +40,19 @@ export function AdminShell({ children }: { children: ReactNode }) {
     } catch { /* ignore corrupt preference */ }
   }, []);
   useEffect(() => { try { localStorage.setItem("apt-admin:shell", JSON.stringify({ width, open: narrow() ? true : open, groups: openGroups })); } catch { /* storage unavailable */ } }, [width, open, openGroups]);
-  useEffect(() => useAdminStore.persist.onFinishHydration(() => setHydrated(true)), []);
+  useEffect(() => {
+    setHydrated(useAdminStore.persist.hasHydrated());
+    return useAdminStore.persist.onFinishHydration(() => setHydrated(true));
+  }, []);
   useEffect(() => {
     if (!hydrated) return;
     if (!session) router.replace("/login");
-    else if (!canOpen(session.role, pageOf(pathname))) router.replace(pathFor(adminHomeFor(session.role)));
-  }, [hydrated, session, pathname, router]);
+  }, [hydrated, session, router]);
 
-  if (!hydrated || !session) return <div className="za" style={{ display: "grid", placeItems: "center", minHeight: "100dvh" }}><span className="za-subtle">Loading…</span></div>;
+  if (!hydrated || !session) return <div className="zep-admin" style={{ display: "grid", placeItems: "center", minHeight: "100dvh" }}><span className="za-subtle">Loading…</span></div>;
+
+  const pageId = pageOf(pathname);
+  const allowed = canOpen(session.role, pageId);
 
   const groups = adminNavGroupsFor(session.role);
   const initials = session.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
@@ -68,71 +74,108 @@ export function AdminShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="adm">
-      <header className="adm-topbar">
-        <button className="adm-toggle" aria-label={open ? "Collapse menu" : "Expand menu"} onClick={() => setOpen(!open)}><Menu size={17} /></button>
-        <Link className="adm-brand" href="/" aria-label="AeroPartHub admin home">
-          <img src="/assets/aeroparthub-logo.png" alt="AeroPartHub" />
-          <div className="adm-brand-note"><b>Operations</b>Staff workspace</div>
-        </Link>
-        <div className="adm-search" role="search">
+    <div className="zep-admin za-shell">
+      <header className="za-topbar">
+        <button className="za-toggle" aria-label={open ? "Collapse menu" : "Expand menu"} onClick={() => setOpen(!open)}><Menu size={17} /></button>
+        <div className="za-brand-group">
+          <Link className="za-brand" href="/" aria-label="AeroPartHub admin home">
+            <span className="za-logo">
+              <img src="/assets/aeroparthub-logo.png" alt="AeroPartHub" />
+            </span>
+            <span className="za-store-tagline">Wholesale, unlocked for everyone.</span>
+          </Link>
+          <div className="za-brand-note"><b>Operations</b>Staff workspace</div>
+        </div>
+        <div className="za-search" role="search" style={{ position: "relative" }}>
           <Search size={14} />
           <input
-            aria-label="Jump to a page" placeholder="Jump to a page — orders, stock, coupons…" value={query}
+            aria-label="Jump to a page" placeholder="Search orders, customers, product SKU…" value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && matches[0]) go(matches[0].id); if (e.key === "Escape") setQuery(""); }}
           />
-          <kbd>Enter ↵</kbd>
+          <kbd style={{ fontSize: 8, whiteSpace: "nowrap", color: "#91899d" }}>⌘ K</kbd>
           {query.trim() && (
-            <div className="adm-results">
+            <div className="za-results">
               {matches.length ? matches.map((m, i) => (
                 <Link key={m.id} href={pathFor(m.id)} className={i === 0 ? "is-first" : ""} onClick={() => setQuery("")}>{m.label}<small>{m.group}</small></Link>
               )) : <p>No matching page for your role.</p>}
             </div>
           )}
         </div>
-        <span className="adm-role-chip">{session.role}</span>
-        <div className="adm-top-actions">
-          <a className="adm-top-link" href={STORE_URL} target="_blank" rel="noopener noreferrer"><span>View store</span></a>
-          <button className="adm-top-link" onClick={() => { signOut(); router.replace("/login"); }}><LogOut size={15} /><span>Sign out</span></button>
-          <span className="adm-account" aria-label={session.name}>{initials}</span>
+        <div className="za-role-chips"><span className="za-role-chip">{session.role}</span></div>
+        <div className="za-top-actions">
+          <a className="za-top-link" href={STORE_URL} target="_blank" rel="noopener noreferrer" aria-label="View storefront">
+            <ExternalLink size={14} /><span>View store</span>
+          </a>
+          {canOpen(session.role, "alerts") && (
+            <Link className="za-top-icon" href="/alerts" aria-label="Stock alerts" title="View stock alerts">
+              <Bell size={16} /><i className="za-dot" />
+            </Link>
+          )}
+          <div style={{ position: "relative" }}>
+            <button type="button" className="za-account" aria-label="Account menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
+              {initials}
+            </button>
+            {menuOpen && (
+              <div className="za-modal" role="menu" style={{ position: "absolute", right: 0, top: 43, width: 224, padding: 8, zIndex: 80 }}>
+                <div style={{ padding: "8px 10px", fontSize: 10 }}>
+                  <b>{session.name}</b>
+                  <div className="za-subtle" style={{ fontSize: 9 }}>{session.email} · {session.role}</div>
+                </div>
+                <a className="za-nav-item" style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, textDecoration: "none" }} href={STORE_URL} target="_blank" rel="noopener noreferrer" onClick={() => setMenuOpen(false)}>
+                  <ExternalLink size={13} /> Open storefront
+                </a>
+                <button type="button" className="za-nav-item" style={{ width: "100%", display: "flex", alignItems: "center", gap: 8 }} onClick={() => { setMenuOpen(false); signOut(); router.replace("/login"); }}>
+                  <LogOut size={13} /> Sign out
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
-      <div className={`adm-layout${open ? "" : " is-closed"}${open ? " overlay-open" : ""}`} style={{ "--sidebar-width": `${width}px` } as CSSProperties}>
-        <aside className="adm-sidebar" aria-label="Admin navigation">
-          <div className="adm-sidebar-inner">
-            <div className="adm-side-head"><span>Workspace</span><button className="adm-toggle" aria-label="Collapse menu" onClick={() => setOpen(false)}><Menu size={14} /></button></div>
+      <div className={`za-layout${open ? "" : " is-closed"}${open && narrow() ? " overlay-open" : ""}`} style={{ "--sidebar-width": `${width}px` } as CSSProperties}>
+        <aside className="za-sidebar" aria-label="Admin navigation">
+          <div className="za-sidebar-inner">
+            <div className="za-side-head"><span>Workspace</span><button className="za-toggle" aria-label="Collapse menu" onClick={() => setOpen(false)}><Menu size={14} /></button></div>
             {groups.map((group) => {
               const Icon = GROUP_ICONS[group.name] ?? Shield;
               const active = group.items.some((i) => isActive(i.id));
               const expanded = active || (openGroups[group.name] ?? false);
               return (
-                <section className="adm-group" key={group.name}>
-                  <button className={`adm-group-toggle${active ? " is-active" : ""}`} aria-expanded={expanded} onClick={() => !active && setOpenGroups((p) => ({ ...p, [group.name]: !expanded }))}>
-                    <span className="adm-group-icon"><Icon size={15} /></span><span className="adm-group-label">{group.name}</span>
-                    <ChevronDown size={13} className={`adm-chevron${expanded ? " open" : ""}`} />
+                <section className="za-nav-group" key={group.name}>
+                  <button className="za-group-toggle" aria-expanded={expanded} onClick={() => !active && setOpenGroups((p) => ({ ...p, [group.name]: !expanded }))}>
+                    <span className="za-group-icon"><Icon size={15} /></span><span>{group.name}</span>
+                    <ChevronDown size={13} className="za-group-count" style={{ transform: expanded ? "rotate(180deg)" : undefined }} />
                   </button>
                   {expanded && (
-                    <div className="adm-items">
+                    <div className="za-nav-items">
                       {group.items.map((item) => (
-                        <Link key={item.id} href={pathFor(item.id)} className={`adm-item${isActive(item.id) ? " active" : ""}`} aria-current={isActive(item.id) ? "page" : undefined} onClick={() => narrow() && setOpen(false)}>{item.label}</Link>
+                        <Link key={item.id} href={pathFor(item.id)} className={`za-nav-item${isActive(item.id) ? " active" : ""}`} style={{ display: "flex", alignItems: "center" }} aria-current={isActive(item.id) ? "page" : undefined} onClick={() => narrow() && setOpen(false)}>{item.label}</Link>
                       ))}
                     </div>
                   )}
                 </section>
               );
             })}
-            <div className="adm-side-foot"><span className="adm-avatar">{initials}</span><span><b>{session.name}</b><small>{session.role}</small></span></div>
+            <div className="za-side-foot"><span className="za-avatar">{initials}</span><span><b>{session.name}</b><small>{session.role}</small></span></div>
           </div>
-          <div className="adm-resize" role="separator" aria-label="Resize sidebar" aria-orientation="vertical" tabIndex={0} title="Drag to resize · double-click to reset"
+          <div className="za-resize" role="separator" aria-label="Resize sidebar" aria-orientation="vertical" tabIndex={0} title="Drag to resize · double-click to reset"
             onMouseDown={startResize} onDoubleClick={() => setWidth(260)}
             onKeyDown={(e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setWidth((w) => Math.min(420, Math.max(220, w + (e.key === "ArrowRight" ? 12 : -12)))); } }} />
         </aside>
-        <div className={`adm-overlay${open ? " show" : ""}`} onClick={() => setOpen(false)} />
-        <main className="adm-main">
-          <div className="adm-content za" style={{ background: "transparent", minHeight: 0 }}>
-            {children}
-            <footer className="za-footer"><span><ShieldCheck size={12} /> Staff only · demo data</span><span>AeroPartHub E-Commerce Platform</span></footer>
+        <div className={`za-overlay${open ? " show" : ""}`} onClick={() => setOpen(false)} />
+        <main className="za-main">
+          <div className="za-content">
+            {allowed ? children : (
+              <section className="za-card za-forbidden">
+                <div>
+                  <ShieldAlert size={34} />
+                  <h2>403 · Access restricted for {session.role}</h2>
+                  <p>This page is not enabled for your current workspace role. Return to your role’s home workspace.</p>
+                  <Link className="za-btn primary" href={pathFor(adminHomeFor(session.role))}>Return to your workspace</Link>
+                </div>
+              </section>
+            )}
           </div>
         </main>
       </div>

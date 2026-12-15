@@ -91,7 +91,7 @@ export default function Checkout() {
                 </View>
               </Pressable>
             ))}
-            <Text style={{ fontSize: 12, color: colors.muted }}>Billing details will match your selected delivery address. Standard delivery · estimated 3–6 business days.</Text>
+            <Text style={{ fontSize: 12, color: colors.muted }}>Billing details will match your selected delivery address. Delivery in 3–5 business days.</Text>
             <Button label="Continue to payment" icon="arrow-right" onPress={() => (address ? setStep(1) : showToast("Choose a shipping address to continue."))} />
           </>
         )}
@@ -115,7 +115,7 @@ export default function Checkout() {
           <>
             {address && <View style={styles.reviewBox}><Text style={styles.kicker}>Shipping to</Text><Text style={{ fontWeight: "700", color: colors.ink }}>{address.recipient}</Text><Text style={styles.sub}>{line(address)}</Text><Text style={styles.sub}>{address.city}, {address.state} {address.postalCode}</Text></View>}
             <View style={styles.reviewBox}><Text style={styles.kicker}>Payment</Text><Text style={{ fontSize: 13, color: colors.ink }}>Paying with <Text style={{ fontWeight: "700" }}>{method}</Text> via Razorpay Test Checkout</Text></View>
-            <Text style={styles.sub}>Standard delivery · estimated 3–6 business days · tracking link sent by email.</Text>
+            <Text style={styles.sub}>Delivery in 3–5 business days · tracking link sent by email.</Text>
             {lines.map(({ product, quantity }) => <View key={product.id} style={styles.summaryRow}><Text style={{ flex: 1, fontSize: 13, color: colors.ink }} numberOfLines={1}>{quantity} × {product.name}</Text><Text style={{ fontWeight: "700", color: colors.ink }}>{formatMoney(product.price * quantity)}</Text></View>)}
             <View style={{ flexDirection: "row", gap: 10 }}>
               <Button label="Change payment" variant="ghost" onPress={() => setStep(1)} />

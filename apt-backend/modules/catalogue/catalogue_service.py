@@ -1,10 +1,13 @@
 """Public (storefront) catalogue reads: listing, search, detail, categories, brands, navigation, reviews."""
 from __future__ import annotations
 
+import logging
+from dataclasses import replace
 from typing import Any
 
 from sqlalchemy.orm import Session
 
+from clients.bedrock_client import BedrockClientFactory
 from clients.storage_client import asset_url
 from config import AppConfig
 from utils.pagination_util import clamp_limit, decode_cursor, page_info
@@ -144,14 +147,28 @@ class CatalogueService:
         offset = decode_cursor((params.get("cursor") or [None])[-1])
         include = {x.strip() for v in params.get("include", []) for x in v.split(",")}
         rows = q.list_products(self.s, filters, sort, limit, offset)
+        active_filters = filters
+        if not rows and offset == 0 and filters.q and self.cfg.knowledge_indexer.lower() == "pgvector":
+            try:
+                vec = BedrockClientFactory.create().embed(filters.q, dimensions=self.cfg.bedrock_embed_dimensions)
+                sem_ids = q.semantic_product_ids(self.s, vec, limit=limit + 1, max_distance=self.cfg.bedrock_search_max_distance)
+            except Exception:  # noqa: BLE001 - fall back cleanly to empty/popular results if Bedrock is unavailable
+                logging.getLogger("aeroparthub.catalogue").warning("Semantic product search failed; falling back to keyword results", exc_info=True)
+                sem_ids = []
+            if sem_ids:
+                active_filters = replace(filters, q=None, ids=sem_ids)
+                rows = q.list_products(self.s, active_filters, sort, limit, offset)
+                if sort == "relevance":
+                    rank = {pid: i for i, pid in enumerate(sem_ids)}
+                    rows.sort(key=lambda r: rank.get(r["id"], len(rank)))
         fetched = len(rows)
-        total = q.count_products(self.s, filters) if "total" in include else None
+        total = q.count_products(self.s, active_filters) if "total" in include else None
         result: dict[str, Any] = {
             "data": self.summaries(rows[:limit]),
             "page": page_info(limit, offset, fetched, total),
         }
         if "facets" in include:
-            result["facets"] = q.facets(self.s, filters)
+            result["facets"] = q.facets(self.s, active_filters)
         if not result["data"] and offset == 0 and filters.q:
             # FR-017: 'no results' state suggests popular products
             popular = q.list_products(self.s, q.ProductFilters(), "popularity", 4, 0)[:4]

@@ -5,7 +5,7 @@
 .za-cart-filter-label { align-self: center; color: #656b7a; font-size: 10px; font-weight: 700; }
 .za-cart-value-filters > label { display: grid; gap: 4px; color: #767b87; font-size: 9px; font-weight: 600; }
 .za-cart-value-filters input { width: 118px; min-height: 36px; padding: 0 9px; border: 1px solid #dde0e8; border-radius: 7px; background: #fff; color: #282d38; font: inherit; font-size: 11px; }
-.za-cart-value-filters input:focus-visible { outline: 3px solid #7d3de133; outline-offset: 2px; border-color: #436ac6; }
+.za-cart-value-filters input:focus-visible { outline: 3px solid #1764d733; outline-offset: 2px; border-color: #436ac6; }
 .za-cart-range-dash { align-self: center; margin-bottom: 10px; color: #8c929d; font-size: 10px; }
 .za-cart-filter-tools .za-clear-cart-filters { min-height: 36px; white-space: nowrap; }
 .za-cart-filter-tools .za-clear-cart-filters:disabled { opacity: .45; cursor: not-allowed; }

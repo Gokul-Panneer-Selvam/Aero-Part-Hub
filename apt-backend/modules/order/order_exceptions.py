@@ -10,11 +10,7 @@ class AwbInUse(ConflictError):
 
 class AwbRequired(UnprocessableError):
     code = 'AWB_REQUIRED'
-    message = 'No courier integration is configured: enter the courier and tracking number.'
-
-class CarrierTrackingUnavailable(ConflictError):
-    code = 'CARRIER_TRACKING_UNAVAILABLE'
-    message = 'Tracking for this shipment is entered by hand; there is no courier feed to refresh.'
+    message = 'Enter the courier and tracking number.'
 
 class EvidenceNotFound(NotFoundError):
     code = 'EVIDENCE_NOT_FOUND'
@@ -43,10 +39,6 @@ class InvoiceNotAllowed(ConflictError):
 class InvoiceNotIssued(NotFoundError):
     code = 'INVOICE_NOT_ISSUED'
     message = 'The invoice for this order has not been issued yet.'
-
-class LabelNotAvailable(NotFoundError):
-    code = 'LABEL_NOT_AVAILABLE'
-    message = 'This shipment has no courier label.'
 
 class NoShipment(ConflictError):
     code = 'NO_SHIPMENT'

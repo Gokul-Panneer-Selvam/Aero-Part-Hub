@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from dto.base_dto import CamelModel, StrictModel
 from typing import Literal
@@ -15,7 +15,7 @@ TRACKING_URL = r"^https://\S+$"
 
 
 class TransitionIn(StrictModel):
-    to: Literal["processing", "packed", "delivered"]
+    to: Literal["processing", "packed", "delivered", "replaced"]
     note: str = Field(default="", max_length=500)
 
 
@@ -41,11 +41,18 @@ class PackageIn(StrictModel):
 
 
 class CourierIn(StrictModel):
-    """Leave `awb` out to have the configured courier integration book the parcel; send it when you booked the courier yourself."""
+    """Courier and tracking details for manual parcel booking."""
 
-    carrier: str | None = Field(default=None, min_length=2, max_length=40)
+    carrier: str | None = Field(default=None, min_length=2, max_length=60)
     awb: str | None = Field(default=None, min_length=3, max_length=60, pattern=r"^[A-Za-z0-9-]+$")
     tracking_url: str | None = Field(default=None, max_length=500, pattern=TRACKING_URL)
+
+    @field_validator("tracking_url", mode="before")
+    @classmethod
+    def _blank_tracking_url_to_none(cls, value: Any) -> Any:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 class ShipmentEventIn(StrictModel):
@@ -337,9 +344,12 @@ class ListOrdersOutDataItem(CamelModel):
 
 class ListOrdersOutDataItemTracking(CamelModel):
     carrier: str
+    carrier_name: str | None = None
     awb: str
     status: str
     tracking_url: str | None = None
+    dispatch_date: str | None = None
+    expected_delivery_date: str | None = None
 
 
 class ListOrdersOutDataItemLinesItem(CamelModel):
@@ -405,8 +415,13 @@ class ListReplacementsOutDataItemReversePickup(CamelModel):
     id: str
     kind: str
     carrier: str
+    carrier_name: str | None = None
     awb: str
     tracking_url: Any = None
+    dispatch_date: str | None = None
+    expected_delivery_date: str | None = None
+    remarks: str | None = None
+    last_notified_at: str | None = None
     status: str
     created_at: str
     events: list[ListReplacementsOutDataItemReversePickupEventsItem]
@@ -562,8 +577,13 @@ class ReversePickupOutReversePickup(CamelModel):
     id: str
     kind: str
     carrier: str
+    carrier_name: str | None = None
     awb: str
     tracking_url: str | None = None
+    dispatch_date: str | None = None
+    expected_delivery_date: str | None = None
+    remarks: str | None = None
+    last_notified_at: str | None = None
     status: str
     created_at: str
     events: list[ReversePickupOutReversePickupEventsItem]
@@ -705,8 +725,11 @@ class MyTrackingOutShipment(CamelModel):
     id: str
     kind: str
     carrier: str
+    carrier_name: str | None = None
     awb: str
     tracking_url: str | None = None
+    dispatch_date: str | None = None
+    expected_delivery_date: str | None = None
     status: str
     created_at: str
     events: list[MyTrackingOutShipmentEventsItem]
@@ -941,9 +964,12 @@ class OrderTotalsOut(CamelModel):
 
 class OrderTrackingOut(CamelModel):
     carrier: str | None = None
+    carrier_name: str | None = None
     awb: str | None = None
     status: str | None = None
     tracking_url: str | None = None
+    dispatch_date: Any | None = None
+    expected_delivery_date: Any | None = None
 
 
 class OrderPaymentOut(CamelModel):
@@ -985,8 +1011,13 @@ class OrderShipmentOut(CamelModel):
     id: str
     kind: str
     carrier: str | None = None
+    carrier_name: str | None = None
     awb: str | None = None
     tracking_url: str | None = None
+    dispatch_date: Any | None = None
+    expected_delivery_date: Any | None = None
+    remarks: str | None = None
+    last_notified_at: Any | None = None
     status: str
     created_at: Any
     events: list[OrderShipmentEventOut]

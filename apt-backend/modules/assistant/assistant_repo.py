@@ -5,7 +5,7 @@ from contextlib import AbstractContextManager
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import Float, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -75,6 +75,20 @@ class AssistantRepo:
     def delete_knowledge_item(self, item: KnowledgeItem) -> None:
         self.s.delete(item)
         self.s.flush()
+
+    def search_knowledge_by_embedding(
+        self,
+        embedding: list[float],
+        limit: int = 8,
+        max_distance: float | None = None,
+    ) -> list[KnowledgeItem]:
+        """Top knowledge items ordered by pgvector cosine distance (`<=>`)."""
+        distance = KnowledgeItem.embedding.op("<=>", return_type=Float)(embedding)
+        stmt = select(KnowledgeItem).where(KnowledgeItem.embedding.is_not(None))
+        if max_distance is not None:
+            stmt = stmt.where(distance <= max_distance)
+        stmt = stmt.order_by(distance.asc()).limit(limit)
+        return list(self.s.execute(stmt).scalars())
 
     # ── what the catalogue offers today (read only) ──
     def saleable_products(self) -> list[Any]:

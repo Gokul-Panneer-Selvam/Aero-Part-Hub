@@ -17,7 +17,7 @@ from modules.analytics.analytics_repo import AnalyticsRepo
 from modules.analytics.analytics_dto import OverviewOut
 from modules.analytics.analytics_dto import SalesInsightsOut
 
-STATUSES = ("placed", "processing", "packed", "shipped", "delivered", "cancelled")
+STATUSES = ("placed", "processing", "packed", "shipped", "delivered", "cancelled", "replaced")
 BUCKET = {"day": "day", "week": "week", "month": "month"}
 
 

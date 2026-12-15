@@ -65,6 +65,26 @@ export function createShopApi(http: Http) {
 
     startConversation: () => http.post<import("@aeroparthub/types").Wire.StartOut>("/assistant/conversations"),
     sendMessage: (conversationId: string, text: string) => http.post<import("@aeroparthub/types").Wire.SendOut>(`/assistant/conversations/${encodeURIComponent(conversationId)}/messages`, { text }),
+    async streamMessage(
+      conversationId: string,
+      text: string,
+      onDelta: (deltaText: string) => void,
+    ): Promise<import("@aeroparthub/types").Wire.SendOut> {
+      let finalPayload: import("@aeroparthub/types").Wire.SendOut | null = null;
+      await http.streamSse(
+        `/assistant/conversations/${encodeURIComponent(conversationId)}/messages/stream`,
+        { method: "POST", json: { text } },
+        (event, data) => {
+          if (event === "delta" && data && typeof data === "object" && typeof (data as { text?: unknown }).text === "string") {
+            onDelta((data as { text: string }).text);
+          } else if (event === "done" && data && typeof data === "object") {
+            finalPayload = data as import("@aeroparthub/types").Wire.SendOut;
+          }
+        },
+      );
+      if (!finalPayload) throw new Error("Assistant stream ended before sending the final response.");
+      return finalPayload;
+    },
     handoff: (conversationId: string, summary?: string) => http.post<import("@aeroparthub/types").Wire.HandoffOut>(`/assistant/conversations/${encodeURIComponent(conversationId)}/handoff`, { summary }),
 
     listPolicies: () => http.get<import("@aeroparthub/types").Wire.PoliciesOutDataItem[]>("/policies"),

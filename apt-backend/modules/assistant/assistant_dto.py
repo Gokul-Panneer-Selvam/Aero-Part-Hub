@@ -72,7 +72,7 @@ class GetJobOut(CamelModel):
     error: str | None = None
     counts: GetJobOutCounts
     created_at: str
-    started_at: str
+    started_at: str | None = None
     finished_at: str | None = None
     progress: GetJobOutProgress
     items: list[GetJobOutItemsItem]

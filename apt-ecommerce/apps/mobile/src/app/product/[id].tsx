@@ -1,20 +1,28 @@
 import { useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "@/components/text";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useProduct, useStoreCatalog } from "@aeroparthub/data";
+import {
+  useCustomerSession, usePostReview, useProduct, useProductDetail, useProductReviews, useStoreCatalog,
+} from "@aeroparthub/data";
 import { colors, radii, spacing } from "@aeroparthub/design-tokens";
 import { useCartStore, useUiStore, useWishlistStore } from "@aeroparthub/store";
+import type { ReviewsPage } from "@aeroparthub/types";
 import {
-  buildProductReviews, formatMoney, formatMoneyWithPaise, getDiscountPercent, getProductPriceBreakdown, getProductSubcategory, getTopLevelCategory,
+  buildProductReviews, errorMessage, formatMoney, formatMoneyWithPaise, getDiscountPercent, getProductPriceBreakdown, getProductSubcategory, getTopLevelCategory,
 } from "@aeroparthub/utils";
 import { categoryParams, Crumbs, StoreScroll } from "@/components/chrome";
 import { Button, Card, Empty, Pill, ProductCard, SectionHeader } from "@/components/ui";
-import { productImage } from "@/lib/images";
+import { mediaSource, productImage } from "@/lib/images";
 
 type Tab = "details" | "specifications" | "reviews" | "shipping";
-const TABS: { id: Tab; label: string }[] = [{ id: "details", label: "Product Details" }, { id: "specifications", label: "Specifications" }, { id: "reviews", label: "Ratings & Reviews" }, { id: "shipping", label: "Shipping & Returns" }];
+const TABS: { id: Tab; label: string }[] = [
+  { id: "details", label: "Product Details" },
+  { id: "specifications", label: "Specifications" },
+  { id: "reviews", label: "Ratings & Reviews" },
+  { id: "shipping", label: "Shipping & Returns" },
+];
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -23,16 +31,40 @@ export default function ProductScreen() {
   const addToCart = useCartStore((s) => s.add);
   const toggleWishlist = useWishlistStore((s) => s.toggle);
   const saved = useWishlistStore((s) => s.ids.includes(Number(id)));
+
   const { data: product, isLoading } = useProduct(Number(id));
+  const { data: detail } = useProductDetail(id);
+  const { data: reviewsEnv } = useProductReviews(id);
+  const { data: session } = useCustomerSession();
+  const postReview = usePostReview(String(id));
   const { products } = useStoreCatalog();
+
   const [quantity, setQuantity] = useState(1);
   const [tab, setTab] = useState<Tab>("details");
   const [thumb, setThumb] = useState(0);
-  const [pinEditing, setPinEditing] = useState(false);
-  const [pin, setPin] = useState("");
+  const [fullscreen, setFullscreen] = useState(false);
+
+  const [activeReviewId, setActiveReviewId] = useState<string | null>(null);
+  const [mediaViewerUrl, setMediaViewerUrl] = useState<string | null>(null);
+  const [writing, setWriting] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewTitle, setReviewTitle] = useState("");
+  const [reviewBody, setReviewBody] = useState("");
+  const [reviewError, setReviewError] = useState("");
 
   if (isLoading) return <StoreScroll><Empty icon="loader" title="Loading product…" /></StoreScroll>;
-  if (!product) return <StoreScroll><Empty icon="alert-circle" title="We couldn’t find that product." hint="It may have been removed from the catalogue." action={<Button label="Browse all gear" onPress={() => router.push({ pathname: "/products", params: { source: "browse" } })} />} /></StoreScroll>;
+  if (!product) {
+    return (
+      <StoreScroll>
+        <Empty
+          icon="alert-circle"
+          title="We couldn’t find that product."
+          hint="It may have been removed from the catalogue."
+          action={<Button label="Browse all gear" onPress={() => router.push({ pathname: "/products", params: { source: "browse" } })} />}
+        />
+      </StoreScroll>
+    );
+  }
 
   const price = getProductPriceBreakdown(product);
   const discount = product.original ? getDiscountPercent(price.customerPrice, product.original) : 0;
@@ -41,26 +73,67 @@ export default function ProductScreen() {
   const others = products.filter((p) => p.id !== product.id);
   const related = [...others.filter((p) => p.category === product.category || p.type === product.type), ...others.filter((p) => p.category !== product.category && p.type !== product.type)].slice(0, 4);
   const stockState = product.stock === 0 ? "Pre-order" : product.stock <= product.threshold ? "Low stock" : "In stock";
-  const reviews = buildProductReviews(product);
+
+  const fallbackImg = productImage(product);
+  const galleryImages = (detail?.images?.length ? detail.images : detail?.primaryImage ? [detail.primaryImage] : [])
+    .map((img, i) => ({ key: img.id || String(i), source: mediaSource(img.url, fallbackImg) ?? fallbackImg, alt: img.alt || product.name }));
+  const slides = galleryImages.length ? galleryImages : [{ key: "default", source: fallbackImg, alt: product.name }];
+  const safeIndex = Math.min(thumb, slides.length - 1);
+
+  const apiReviews = (reviewsEnv?.data ?? []) as ReviewsPage["data"];
+  const reviewSummary = reviewsEnv?.meta["summary"] as ReviewsPage["summary"] | undefined;
+  const fallbackReviews = buildProductReviews(product).map((r) => ({
+    id: r.id,
+    title: r.title,
+    body: r.body,
+    rating: r.rating,
+    verifiedPurchase: r.verified,
+    createdAt: r.date,
+    author: { displayName: r.author, initials: r.author.slice(0, 2).toUpperCase() },
+    media: [] as { id: string; kind: string; url: string }[],
+  }));
+  const reviewList = apiReviews.length ? apiReviews : fallbackReviews;
+  const avgRating = reviewSummary?.average ?? product.rating;
+  const totalReviews = reviewSummary?.count ?? product.reviews;
+  const activeReview = reviewList.find((r) => r.id === activeReviewId) ?? null;
+
   const rows: [string, string][] = [...product.specs, ["Model / SKU", product.sku], ["Brand", product.brand], ["Category", product.category], ["Availability", product.stock > 0 ? `${product.stock} in stock` : "Pre-order"]];
+
+  const submitReview = async () => {
+    if (!reviewBody.trim()) return setReviewError("Write a short review before submitting.");
+    setReviewError("");
+    try {
+      await postReview.mutateAsync({ rating: reviewRating, title: reviewTitle.trim(), body: reviewBody.trim(), mediaIds: [] });
+      setWriting(false);
+      setReviewTitle("");
+      setReviewBody("");
+      showToast("Thanks — your review is live.");
+    } catch (e) {
+      setReviewError(errorMessage(e));
+    }
+  };
 
   return (
     <StoreScroll>
       <Crumbs trail={[{ label: top, href: undefined }, { label: product.name }]} />
 
-      <View style={styles.gallery}>
-        <Image source={productImage(product)} style={{ width: "86%", height: "86%", transform: [{ scale: 1 + thumb * 0.06 }] }} resizeMode="contain" />
+      <Pressable onPress={() => setFullscreen(true)} style={styles.gallery} accessibilityRole="button" accessibilityLabel="Open fullscreen gallery">
+        <Image source={slides[safeIndex].source} style={{ width: "86%", height: "86%" }} resizeMode="contain" />
         <Pressable style={styles.heart} onPress={() => showToast(toggleWishlist(product.id) ? "Saved to your wishlist." : "Removed from your wishlist.")} accessibilityRole="button" accessibilityLabel={saved ? "Remove from wishlist" : "Add to wishlist"}>
           <Feather name="heart" size={18} color={saved ? colors.violet : colors.ink} />
         </Pressable>
-      </View>
-      <View style={{ flexDirection: "row", gap: 10 }}>
-        {[0, 1, 2, 3].map((i) => (
-          <Pressable key={i} onPress={() => setThumb(i)} style={[styles.thumb, thumb === i && { borderColor: colors.violet, borderWidth: 2 }]} accessibilityRole="button" accessibilityLabel={`Show product image ${i + 1}`}>
-            <Image source={productImage(product)} style={{ width: "75%", height: "75%" }} resizeMode="contain" />
+        <View style={styles.expandBadge}>
+          <Feather name="maximize-2" size={14} color={colors.ink} />
+        </View>
+      </Pressable>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+        {slides.map((s, i) => (
+          <Pressable key={s.key} onPress={() => setThumb(i)} style={[styles.thumb, safeIndex === i && { borderColor: colors.violet, borderWidth: 2 }]} accessibilityRole="button" accessibilityLabel={`Show product image ${i + 1}`}>
+            <Image source={s.source} style={{ width: "78%", height: "78%" }} resizeMode="contain" />
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
 
       <View style={{ gap: 8 }}>
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
@@ -71,7 +144,7 @@ export default function ProductScreen() {
         </View>
         <Text style={styles.eyebrow}>{product.category} · {product.brand}</Text>
         <Text style={styles.title}>{product.name}</Text>
-        <Text style={{ fontSize: 13, color: colors.muted }}><Text style={{ color: "#d9a420" }}>★ </Text><Text style={{ fontWeight: "700", color: "#9b6b00" }}>{product.rating}</Text> ({product.reviews} verified reviews)  <Text style={{ color: colors.violet, fontWeight: "700" }} onPress={() => setTab("reviews")}>Write a review</Text></Text>
+        <Text style={{ fontSize: 13, color: colors.muted }}><Text style={{ color: "#d9a420" }}>★ </Text><Text style={{ fontWeight: "700", color: "#9b6b00" }}>{avgRating.toFixed(1)}</Text> ({totalReviews} verified reviews)  <Text style={{ color: colors.violet, fontWeight: "700" }} onPress={() => { setTab("reviews"); setWriting(true); }}>Write a review</Text></Text>
         <Text style={{ fontSize: 14, color: colors.muted, lineHeight: 21 }}>{product.description || "Product description is being updated. Please review the specifications below."}</Text>
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginTop: 4 }}>
           <Text style={{ fontSize: 34, fontWeight: "700", color: colors.ink, letterSpacing: -1 }}>{formatMoney(price.customerPrice)}</Text>
@@ -109,22 +182,13 @@ export default function ProductScreen() {
         <Button label="Bulk Order Quote" icon="file-text" variant="ghost" onPress={() => router.push("/quotes")} style={{ flex: 1, paddingHorizontal: 8 }} />
       </View>
 
-      <Card style={{ gap: 10 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><Feather name="truck" size={15} color={colors.violet} /><Text style={{ fontWeight: "700", color: colors.ink }}>Delivery information</Text></View>
-          <Pressable onPress={() => setPinEditing((e) => !e)} accessibilityRole="button"><Text style={{ color: colors.violet, fontWeight: "700", fontSize: 12 }}>{pinEditing ? "Cancel" : "Change"}</Text></Pressable>
-        </View>
-        {pinEditing ? (
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <TextInput style={styles.pinInput} value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, "").slice(0, 6))} placeholder="Enter delivery pincode" keyboardType="number-pad" />
-            <Button label="Check" onPress={() => { if (pin.length === 6) setPinEditing(false); showToast(pin.length === 6 ? "Great news — delivery is available." : "Enter a valid 6-digit pincode."); }} style={{ paddingVertical: 10 }} />
-          </View>
-        ) : <Text style={{ fontSize: 13, color: colors.ink }}><Feather name="map-pin" size={12} /> Arjun Mehta · Bengaluru, Karnataka <Text style={{ fontWeight: "700" }}>{pin || "560038"}</Text></Text>}
-        <View><Text style={{ fontWeight: "700", color: colors.ink, fontSize: 13 }}>Estimated delivery</Text><Text style={{ fontSize: 12, color: colors.muted }}>3–6 business days · Standard delivery</Text></View>
+      <Card style={{ gap: 6 }}>
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><Feather name="truck" size={16} color={colors.violet} /><Text style={{ fontWeight: "700", color: colors.ink }}>Delivery in 3–5 business days</Text></View>
+        <Text style={{ fontSize: 12, color: colors.muted }}>Standard tracked courier delivery across India after manual dispatch.</Text>
       </Card>
 
       <View style={styles.strip}>
-        {([["truck", "Fast Dispatch", "Tracked delivery options at checkout"], ["shield", "Secure Payments", "Safe checkout every time"], ["rotate-ccw", "Easy Returns", "Helpful replacement support"], ["life-buoy", "Expert Support", "Build advice when you need it"]] as const).map(([icon, t, s]) => (
+        {([["truck", "Delivery in 3–5 business days", "Tracked dispatch updates by email"], ["shield", "Secure Payments", "Safe checkout every time"], ["rotate-ccw", "Easy Returns", "Helpful replacement support"], ["life-buoy", "Expert Support", "Build advice when you need it"]] as const).map(([icon, t, s]) => (
           <View key={t} style={styles.stripItem}><Feather name={icon} size={20} color={colors.violet} /><View style={{ flex: 1 }}><Text style={{ fontWeight: "700", fontSize: 13, color: colors.ink }}>{t}</Text><Text style={{ fontSize: 11, color: colors.muted }}>{s}</Text></View></View>
         ))}
       </View>
@@ -147,19 +211,58 @@ export default function ProductScreen() {
         {tab === "specifications" && <Card style={{ padding: 0, overflow: "hidden" }}>{rows.map(([l, v], i) => <View key={l} style={[styles.specRow, i > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}><Text style={{ fontSize: 12, color: colors.muted }}>{l}</Text><Text style={{ fontSize: 13, fontWeight: "700", color: colors.ink, flexShrink: 1, textAlign: "right" }}>{v}</Text></View>)}</Card>}
         {tab === "reviews" && (
           <View style={{ gap: 10 }}>
-            <Card style={{ flexDirection: "row", gap: 14, alignItems: "center" }}><Text style={{ fontSize: 40, fontWeight: "700", color: colors.ink }}>{product.rating.toFixed(1)}</Text><View><Text style={{ color: "#d9a420", fontSize: 16 }}>★★★★★</Text><Text style={{ fontSize: 12, color: colors.muted }}>{product.reviews} customer reviews</Text></View></Card>
-            {reviews.map((r) => (
-              <Card key={r.id} style={{ gap: 4 }}>
-                <Text style={{ fontWeight: "700", color: colors.ink }}>{r.title}</Text>
-                <Text style={{ fontSize: 11, color: colors.muted }}>{r.author} · {r.date} · ★ {r.rating.toFixed(1)}{r.verified ? " · Verified purchase" : ""}</Text>
-                <Text style={styles.body}>{r.body}</Text>
+            <Card style={{ gap: 12 }}>
+              <View style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
+                <Text style={{ fontSize: 40, fontWeight: "700", color: colors.ink }}>{avgRating.toFixed(1)}</Text>
+                <View>
+                  <Text style={{ color: "#d9a420", fontSize: 16 }}>{"★".repeat(Math.round(avgRating))}{"☆".repeat(5 - Math.round(avgRating))}</Text>
+                  <Text style={{ fontSize: 12, color: colors.muted }}>{totalReviews} customer {totalReviews === 1 ? "review" : "reviews"}</Text>
+                </View>
+              </View>
+              <View style={{ gap: 6 }}>
+                {[5, 4, 3, 2, 1].map((stars) => {
+                  const count = reviewSummary?.distribution?.[String(stars)] ?? reviewList.filter((r) => Math.round(r.rating) === stars).length;
+                  const pct = totalReviews ? Math.round((count / totalReviews) * 100) : 0;
+                  return (
+                    <View key={stars} style={styles.distRow}>
+                      <Text style={{ fontSize: 11, color: colors.muted, width: 46 }}>{stars} stars</Text>
+                      <View style={styles.distTrack}><View style={[styles.distFill, { width: `${pct}%` }]} /></View>
+                      <Text style={{ fontSize: 11, color: colors.muted, width: 32, textAlign: "right" }}>{pct}%</Text>
+                    </View>
+                  );
+                })}
+              </View>
+              <Button label="Write a review" icon="edit-3" variant="ghost" onPress={() => setWriting(true)} />
+            </Card>
+
+            {reviewList.map((r) => (
+              <Card key={r.id} style={{ gap: 6 }}>
+                <Pressable onPress={() => setActiveReviewId(r.id)} style={{ gap: 4 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <Text style={{ fontWeight: "700", color: colors.ink }}>{r.author.displayName}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#9b6b00" }}>★ {r.rating.toFixed(1)}</Text>
+                  </View>
+                  <Text style={{ fontSize: 11, color: colors.muted }}>{r.verifiedPurchase ? "Verified purchase" : "Customer review"} · {r.createdAt}</Text>
+                  {r.title ? <Text style={{ fontWeight: "700", color: colors.ink }}>{r.title}</Text> : null}
+                  <Text style={styles.body} numberOfLines={3}>{r.body}</Text>
+                  <Text style={{ fontSize: 12, color: colors.violet, fontWeight: "700" }}>Read full review →</Text>
+                </Pressable>
+                {!!r.media?.length && (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginTop: 4 }}>
+                    {r.media.map((m) => (
+                      <Pressable key={m.id} onPress={() => setMediaViewerUrl(m.url)} style={styles.reviewThumb}>
+                        <Image source={mediaSource(m.url, fallbackImg) ?? fallbackImg} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
               </Card>
             ))}
           </View>
         )}
         {tab === "shipping" && (
           <View style={{ gap: 10 }}>
-            {([["truck", "Delivery", "Standard shipping across serviceable Indian pincodes. Delivery timing is confirmed after checking your location."], ["rotate-ccw", "Replacement support", "If an item arrives damaged or has a covered issue, contact support for guidance on the replacement process."], ["shield", "Warranty & care", "Manufacturer coverage and care guidance vary by product. Check the package documentation or contact our support team."]] as const).map(([icon, t, b]) => (
+            {([["truck", "Delivery", "Delivery in 3–5 business days across India. Shipping charges are confirmed at checkout."], ["rotate-ccw", "Replacement support", "If an item arrives damaged or has a covered issue, contact support for guidance on the replacement process."], ["shield", "Warranty & care", "Manufacturer coverage and care guidance vary by product. Check the package documentation or contact our support team."]] as const).map(([icon, t, b]) => (
               <Card key={t} style={{ gap: 6 }}><Feather name={icon} size={20} color={colors.violet} /><Text style={styles.h3}>{t}</Text><Text style={styles.body}>{b}</Text></Card>
             ))}
           </View>
@@ -172,6 +275,75 @@ export default function ProductScreen() {
           {related.map((p) => <ProductCard key={p.id} product={p} width={230} />)}
         </ScrollView>
       </View>
+
+      {/* Fullscreen product image lightbox */}
+      <Modal visible={fullscreen} transparent animationType="fade" onRequestClose={() => setFullscreen(false)}>
+        <View style={styles.lightbox}>
+          <Pressable style={styles.lightboxClose} onPress={() => setFullscreen(false)} accessibilityLabel="Close gallery"><Feather name="x" size={22} color="#fff" /></Pressable>
+          <Image source={slides[safeIndex].source} style={{ width: "92%", height: "70%" }} resizeMode="contain" />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+            <Pressable onPress={() => setThumb((safeIndex - 1 + slides.length) % slides.length)} style={styles.lightboxNav}><Feather name="chevron-left" size={20} color="#fff" /></Pressable>
+            <Text style={{ color: "#fff", fontSize: 13 }}>{safeIndex + 1} / {slides.length}</Text>
+            <Pressable onPress={() => setThumb((safeIndex + 1) % slides.length)} style={styles.lightboxNav}><Feather name="chevron-right" size={20} color="#fff" /></Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Full review modal */}
+      <Modal visible={!!activeReview} transparent animationType="slide" onRequestClose={() => setActiveReviewId(null)}>
+        <View style={styles.modalBackdrop}>
+          <Card style={styles.modalCard}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={styles.h3}>{activeReview?.author.displayName}</Text>
+              <Pressable onPress={() => setActiveReviewId(null)}><Feather name="x" size={20} color={colors.ink} /></Pressable>
+            </View>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: "#9b6b00" }}>★ {activeReview?.rating.toFixed(1)} / 5 · {activeReview?.verifiedPurchase ? "Verified purchase" : "Customer review"}</Text>
+            {activeReview?.title ? <Text style={{ fontWeight: "700", fontSize: 16, color: colors.ink }}>{activeReview.title}</Text> : null}
+            <ScrollView style={{ maxHeight: 260 }}><Text style={styles.body}>{activeReview?.body}</Text></ScrollView>
+            <Button label="Close" variant="ghost" onPress={() => setActiveReviewId(null)} />
+          </Card>
+        </View>
+      </Modal>
+
+      {/* Customer review photo modal */}
+      <Modal visible={!!mediaViewerUrl} transparent animationType="fade" onRequestClose={() => setMediaViewerUrl(null)}>
+        <View style={styles.lightbox}>
+          <Pressable style={styles.lightboxClose} onPress={() => setMediaViewerUrl(null)}><Feather name="x" size={22} color="#fff" /></Pressable>
+          {mediaViewerUrl && <Image source={mediaSource(mediaViewerUrl, fallbackImg) ?? fallbackImg} style={{ width: "92%", height: "75%" }} resizeMode="contain" />}
+        </View>
+      </Modal>
+
+      {/* Write review modal */}
+      <Modal visible={writing} transparent animationType="slide" onRequestClose={() => setWriting(false)}>
+        <View style={styles.modalBackdrop}>
+          <Card style={styles.modalCard}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={styles.h3}>Review {product.name}</Text>
+              <Pressable onPress={() => setWriting(false)}><Feather name="x" size={20} color={colors.ink} /></Pressable>
+            </View>
+            {session === null ? (
+              <View style={{ gap: 10 }}>
+                <Text style={styles.body}>Sign in with your email to submit a verified review for a delivered product.</Text>
+                <Button label="Sign in" onPress={() => { setWriting(false); router.push("/login"); }} />
+              </View>
+            ) : (
+              <View style={{ gap: 10 }}>
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <Pressable key={n} onPress={() => setReviewRating(n)} style={[styles.starBtn, reviewRating >= n && { borderColor: "#d9a420", backgroundColor: "#fff8e1" }]}>
+                      <Text style={{ color: reviewRating >= n ? "#d9a420" : colors.muted, fontWeight: "700" }}>★ {n}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <TextInput style={styles.modalInput} placeholder="Review headline (optional)" value={reviewTitle} onChangeText={setReviewTitle} />
+                <TextInput style={[styles.modalInput, { height: 96, textAlignVertical: "top", paddingTop: 10 }]} multiline placeholder="Share how this part performs in your build…" value={reviewBody} onChangeText={setReviewBody} />
+                {reviewError ? <Text style={{ color: colors.dangerText, fontSize: 12 }}>{reviewError}</Text> : null}
+                <Button label={postReview.isPending ? "Submitting…" : "Submit review"} onPress={() => void submitReview()} disabled={postReview.isPending} />
+              </View>
+            )}
+          </Card>
+        </View>
+      </Modal>
     </StoreScroll>
   );
 }
@@ -183,7 +355,8 @@ function TaxRow({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   gallery: { height: 310, borderRadius: 24, backgroundColor: "#e8edf9", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   heart: { position: "absolute", top: 14, right: 14, width: 42, height: 42, borderRadius: 21, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
-  thumb: { flex: 1, height: 70, borderRadius: 12, backgroundColor: "#e8edf9", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "transparent" },
+  expandBadge: { position: "absolute", bottom: 14, right: 14, width: 34, height: 34, borderRadius: 17, backgroundColor: "#ffffffdd", alignItems: "center", justifyContent: "center" },
+  thumb: { width: 70, height: 70, borderRadius: 12, backgroundColor: "#e8edf9", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "transparent" },
   badge: { backgroundColor: "#fff", borderWidth: 1, borderColor: colors.border, borderRadius: radii.pill, paddingHorizontal: 10, paddingVertical: 3, alignSelf: "flex-start" },
   badgeText: { fontSize: 10, fontWeight: "700", color: colors.plum },
   eyebrow: { fontSize: 10, fontWeight: "700", letterSpacing: 1.4, color: colors.violet, textTransform: "uppercase" },
@@ -197,10 +370,20 @@ const styles = StyleSheet.create({
   qty: { flexDirection: "row", alignItems: "center", backgroundColor: "#fff", borderWidth: 1, borderColor: colors.border, borderRadius: radii.md },
   qtyBtn: { width: 38, height: 44, alignItems: "center", justifyContent: "center" },
   qtyText: { fontSize: 18, color: colors.ink },
-  pinInput: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, paddingHorizontal: 12, fontSize: 14 },
   strip: { backgroundColor: "#fff", borderRadius: radii.xl, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 14 },
   stripItem: { flexDirection: "row", gap: 12, alignItems: "center" },
   tab: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: "#fff" },
   tabActive: { backgroundColor: colors.violet, borderColor: colors.violet },
   specRow: { flexDirection: "row", justifyContent: "space-between", gap: 12, padding: 14 },
+  distRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  distTrack: { flex: 1, height: 7, borderRadius: 4, backgroundColor: colors.surfaceTint, overflow: "hidden" },
+  distFill: { height: "100%", backgroundColor: colors.violet },
+  reviewThumb: { width: 64, height: 64, borderRadius: 10, overflow: "hidden", borderWidth: 1, borderColor: colors.border },
+  lightbox: { flex: 1, backgroundColor: "#0a1022ee", alignItems: "center", justifyContent: "center", gap: 18, padding: 20 },
+  lightboxClose: { position: "absolute", top: 48, right: 20, width: 40, height: 40, borderRadius: 20, backgroundColor: "#ffffff22", alignItems: "center", justifyContent: "center" },
+  lightboxNav: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#ffffff22", alignItems: "center", justifyContent: "center" },
+  modalBackdrop: { flex: 1, backgroundColor: "#0c072177", justifyContent: "center", padding: 20 },
+  modalCard: { gap: 12, maxHeight: "85%" },
+  modalInput: { borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, paddingHorizontal: 12, height: 44, fontSize: 14, color: colors.ink, backgroundColor: "#fff" },
+  starBtn: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.border },
 });

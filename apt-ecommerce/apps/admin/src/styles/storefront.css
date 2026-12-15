@@ -26,7 +26,7 @@
 .za button, .za input, .za select, .za textarea { font: inherit; }
 .za button { cursor: pointer; }
 .za button:focus-visible, .za a:focus-visible, .za input:focus-visible, .za select:focus-visible, .za textarea:focus-visible {
-  outline: 3px solid #9b60ed55;
+  outline: 3px solid #1764d744;
   outline-offset: 2px;
 }
 .za .za-topbar {
@@ -237,7 +237,7 @@
   transition: transform .18s, background .18s, border-color .18s;
 }
 .za .za-btn:hover { transform: translateY(-1px); border-color: #b9c8ea; }
-.za .za-btn-primary { color: #fff; border-color: var(--violet); background: var(--violet); box-shadow: 0 5px 13px #5c10e125; }
+.za .za-btn-primary { color: #fff; border-color: var(--violet); background: var(--violet); box-shadow: 0 5px 13px #1764d728; }
 .za .za-btn-primary:hover { background: #1a47af; border-color: #1a47af; }
 .za .za-btn-soft { color: var(--violet); background: #f0f3fa; border-color: #dee5f4; }
 .za .za-btn-danger { color: #a34447; border-color: #f0dddd; background: #fff8f8; }
@@ -436,8 +436,8 @@
 .za .za-review-rating-picker > span { margin-left: 7px; color: #6d727e; font-size: 9px; }
 .za .za-order-review-form textarea { min-height: 118px; }
 .za .za-field { display: grid; gap: 6px; }
-.za .za-field.full { grid-column: 1 / -1; }
-.za .za-field label { color: #595e69; font-size: 9px; font-weight: 700; }
+.za .za-field.full, .za .za-form-grid > .full { grid-column: 1 / -1; }
+.za .za-field label { display: grid; gap: 6px; color: #595e69; font-size: 9px; font-weight: 700; }
 .za .za-field input, .za .za-field select, .za .za-field textarea {
   width: 100%;
   min-height: 39px;
@@ -447,9 +447,10 @@
   background: #fff;
   color: var(--ink);
   font-size: 10px;
+  font-weight: 400;
 }
 .za .za-field textarea { min-height: 74px; resize: vertical; }
-.za .za-field input:focus, .za .za-field textarea:focus, .za .za-field select:focus { border-color: #889fd5; outline: 3px solid #9b60ed16; }
+.za .za-field input:focus, .za .za-field textarea:focus, .za .za-field select:focus { border-color: #889fd5; outline: 3px solid #1764d71c; }
 .za .za-stepper { display: flex; align-items: center; gap: 8px; }
 .za .za-step { display: flex; align-items: center; gap: 7px; color: #9499a3; font-size: 9px; }
 .za .za-step b { width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid #d8dde7; border-radius: 50%; font-size: 9px; }
@@ -457,7 +458,7 @@
 .za .za-step.active b { border-color: var(--violet); color: #fff; background: var(--violet); }
 .za .za-progress-line { width: 35px; height: 1px; background: #dfe2ea; }
 .za .za-payment-option { min-height: 54px; padding: 11px 12px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); border-radius: 9px; background: white; cursor: pointer; }
-.za .za-payment-option.selected { border-color: #ff5a0a; background: #f8fafe; box-shadow: 0 0 0 2px #9b60ed14; }
+.za .za-payment-option.selected { border-color: #ff5a0a; background: #f8fafe; box-shadow: 0 0 0 2px #1764d714; }
 .za .za-payment-option input { accent-color: var(--violet); }
 .za .za-payment-option strong { display: block; font-size: 10px; }
 .za .za-payment-option small { display: block; margin-top: 3px; color: var(--muted); font-size: 8px; }
@@ -490,11 +491,12 @@
 .za .za-ticket-row:last-child { border-bottom: 0; }
 .za .za-ticket-row strong { display: block; font-size: 10px; }
 .za .za-ticket-row small { display: block; margin-top: 4px; color: #898e99; font-size: 8px; }
-.za .za-modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: #1009219c; }
+.za .za-modal-backdrop { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; background: #0b162a8c; }
 .za .za-modal { width: min(570px, 100%); max-height: calc(100dvh - 40px); overflow: auto; padding: 22px; border: 1px solid var(--border); border-radius: 15px; background: white; box-shadow: 0 25px 80px #10062340; }
 .za .za-modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; margin-bottom: 16px; }
 .za .za-modal-head h2 { margin: 0; font: 600 20px "Space Grotesk", sans-serif; }
-.za .za-toast { position: fixed; right: 22px; bottom: 22px; z-index: 60; display: flex; align-items: center; gap: 8px; padding: 12px 15px; border: 1px solid #d8dff0; border-radius: 10px; background: #141f39; color: white; box-shadow: 0 12px 30px #10062333; font-size: 10px; animation: za-in .2s ease both; }
+.za .za-modal-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.za .za-toast { position: fixed; right: 22px; bottom: 22px; z-index: 80; display: flex; align-items: center; gap: 8px; padding: 12px 15px; border: 1px solid #d6e8dc; border-radius: 10px; background: #f0faf3; color: #285f43; box-shadow: 0 12px 30px #10284d22; font-size: 10px; font-weight: 600; animation: za-in .2s ease both; }
 @keyframes za-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 .za .za-footer { margin-top: 25px; padding-top: 15px; border-top: 1px solid var(--border); color: #9397a1; font-size: 8px; display: flex; justify-content: space-between; gap: 12px; }
 .za .za-footer span { display: flex; align-items: center; gap: 6px; }
@@ -1042,7 +1044,7 @@
 .za .za-upload-content { display: grid; gap: 11px; }
 .za .za-role-checks { display: flex; gap: 8px; flex-wrap: wrap; }
 .za .za-role-checks label { min-height: 32px; padding: 0 9px; display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 7px; background: white; color: #565b66; font-size: 8px; }
-.za .za-role-checks input, .za .za-setting-row input[type="checkbox"] { accent-color: var(--violet); }
+.za .za-role-checks input, .za .za-setting-row input[type="checkbox"], .za .za-field input[type="checkbox"] { width: 15px; height: 15px; min-height: 15px; padding: 0; margin: 0; flex: none; accent-color: var(--violet); }
 .za .za-sync-progress { height: 7px; margin: 16px 0 8px; border-radius: 9px; background: #eeeff3; overflow: hidden; }
 .za .za-sync-progress span { width: 68%; height: 100%; display: block; border-radius: inherit; background: linear-gradient(90deg, var(--violet), var(--lavender)); }
 .za .za-mobile-menu { display: none; }

@@ -5,10 +5,12 @@ from utils.file_delivery_util import deliver_file
 
 import csv
 import io
+import json
 import threading
 from datetime import date
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import StreamingResponse
 
 from config import AppConfig
 from clients.db_client import UnitOfWork, get_uow
@@ -57,6 +59,21 @@ def send(conversation_id: str, dto: MessageIn, request: Request, uow: UnitOfWork
     service = AssistantService(uow)
     conv = service.find(conversation_id, me, _token(request), lock=True)
     return json_response(service.send(conv, dto.text))
+
+
+@router.post("/assistant/conversations/{conversation_id}/messages/stream", tags=["Assistant"], summary="Send a message and stream the assistant's reply over Server-Sent Events (SSE)",
+             dependencies=[Depends(rate_limit("chat_message", 40, 60))])
+def send_stream(conversation_id: str, dto: MessageIn, request: Request, uow: UnitOfWork = Depends(get_uow), me: CustomerContext | None = Depends(get_optional_customer)):
+    tok = _token(request)
+    service = AssistantService(uow)
+    conv = service.find(conversation_id, me, tok)
+    prepared = service.prepare_stream(conv, dto.text)
+
+    def event_stream():
+        for event_name, payload in service.stream_events(conversation_id, me, tok, prepared):
+            yield f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.get("/assistant/conversations/{conversation_id}", tags=["Assistant"], summary="The transcript", response_model=TranscriptOut)

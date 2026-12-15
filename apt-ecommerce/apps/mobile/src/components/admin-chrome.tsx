@@ -279,3 +279,17 @@ export function MiniButton({ label, onPress, icon }: { label: string; onPress: (
     </Pressable>
   );
 }
+
+export function AdminSearch({ value, onChangeText, placeholder = "Search…" }: { value: string; onChangeText: (v: string) => void; placeholder?: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fff", borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, paddingHorizontal: 12, height: 42 }}>
+      <Feather name="search" size={15} color={colors.muted} />
+      <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} style={{ flex: 1, fontSize: 13, color: colors.ink, paddingVertical: 0 }} autoCapitalize="none" />
+      {value ? (
+        <Pressable onPress={() => onChangeText("")} hitSlop={8} accessibilityLabel="Clear search">
+          <Feather name="x" size={14} color={colors.muted} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}

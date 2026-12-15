@@ -29,7 +29,7 @@ from utils.exceptions import FileTooLarge
 from utils.exceptions import AppException
 
 router = APIRouter(route_class=TypedRoute, prefix="/me")
-OrderStatus = Literal["placed", "processing", "packed", "shipped", "delivered", "cancelled"]
+OrderStatus = Literal["placed", "processing", "packed", "shipped", "delivered", "cancelled", "replaced"]
 ReplacementReason = Literal["damaged_on_arrival", "product_fault", "wrong_item", "other_eligible"]
 
 

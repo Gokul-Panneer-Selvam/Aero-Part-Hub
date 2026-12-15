@@ -1,96 +1,169 @@
-import { Image, Linking, StyleSheet, View } from "react-native";
-import { Text } from "@/components/text";
+import { useState } from "react";
+import { Image, Linking, Modal, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "@/components/text";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useOrders, useRaiseSupportTicket, useStoreCatalog, useSupportTickets } from "@aeroparthub/data";
-import { colors } from "@aeroparthub/design-tokens";
-import { SUPPORT_EMAIL } from "@aeroparthub/mock-data";
-import { useAccountStore, useCheckoutStore, useUiStore } from "@aeroparthub/store";
-import { formatMoney, getOrderLines } from "@aeroparthub/utils";
+import { useApi, useCancelOrder, useMyOrder, useRaiseOrderTicket, useStoreConfig } from "@aeroparthub/data";
+import { colors, radii } from "@aeroparthub/design-tokens";
+import { formatPaise } from "@aeroparthub/types";
+import { useUiStore } from "@aeroparthub/store";
+import { errorMessage } from "@aeroparthub/utils";
 import { Crumbs, PageHeading, StoreScroll } from "@/components/chrome";
 import { Button, Card, Empty, Pill } from "@/components/ui";
-import { productImage } from "@/lib/images";
+import { mediaSource } from "@/lib/images";
+
+const STATUS_LABELS: Record<string, string> = {
+  placed: "Ordered",
+  processing: "Processing",
+  packed: "Packed",
+  shipped: "Shipped",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+  replaced: "Replaced",
+};
+const statusLabel = (s: string) => STATUS_LABELS[s.toLowerCase()] ?? s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+const dateLabel = (v: unknown) => (typeof v === "string" ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00` : v).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "");
+const whenLabel = (v: unknown) => (typeof v === "string" ? new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "");
+type Addr = { recipient?: string; phone?: string; line1?: string; line2?: string; city?: string; state?: string; postalCode?: string };
 
 export default function OrderDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const api = useApi();
   const showToast = useUiStore((s) => s.showToast);
-  const { products } = useStoreCatalog();
-  const { data: orders = [], isLoading } = useOrders();
-  const { data: tickets = [] } = useSupportTickets();
-  const raise = useRaiseSupportTicket();
-  const placed = useCheckoutStore((s) => s.placedOrder);
-  const addresses = useAccountStore((s) => s.addresses);
-  const order = orders.find((o) => o.id === id);
+  const { data: config } = useStoreConfig();
+  const { data: order, isLoading, error } = useMyOrder(id);
+  const cancel = useCancelOrder();
+  const raiseTicket = useRaiseOrderTicket();
+
+  const [ticketRef, setTicketRef] = useState<string | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
 
   if (isLoading) return <StoreScroll><Empty icon="loader" title="Loading your order…" /></StoreScroll>;
-  if (!order) return <StoreScroll><Empty icon="package" title={`We couldn’t find order ${id}`} hint="It may belong to another account." action={<Button label="Back to your orders" onPress={() => router.replace("/orders")} />} /></StoreScroll>;
+  if (!order) return <StoreScroll><Empty icon="package" title={`We couldn’t find order ${id}`} hint={error ? errorMessage(error) : "It may belong to another account."} action={<Button label="Back to your orders" onPress={() => router.replace("/orders")} />} /></StoreScroll>;
 
-  const lines = getOrderLines(order, products);
-  const qty = lines.reduce((s, l) => s + l.quantity, 0);
-  const fallback = addresses.find((a) => a.isDefault) ?? addresses[0];
-  const shipping = placed?.reference === order.id ? placed.shippingAddress : fallback;
-  const ticket = tickets.find((t) => t.orderId === order.id);
-  const status = order.status.toLowerCase();
-  const progress = status.includes("delivered") ? 3 : status.includes("transit") ? 2 : status.includes("processing") ? 1 : 0;
-  const steps = [
-    { title: "Order confirmed", detail: order.date, done: true },
-    { title: "Packed at AeroPartHub", detail: progress >= 1 ? "Prepared by the workshop team" : "Preparation begins shortly", done: progress >= 1 },
-    { title: "Picked up by carrier", detail: order.track === "Label pending" ? "Tracking number pending" : order.track, done: progress >= 2 },
-    { title: progress >= 3 ? "Delivered" : "In transit", detail: progress >= 3 ? "Delivered successfully" : "Estimated delivery · 3–6 business days", done: progress >= 3 },
-  ];
-  const paymentState = order.payment.toLowerCase().includes("razorpay") ? "Paid" : "Payment pending";
+  const shipment = order.shipments[0];
+  const payment = order.payment;
+  const supportEmail = config?.supportEmail ?? "";
+  const shipAddr = (order.shippingAddress ?? {}) as Addr;
+  const billAddr = (order.billingAddress ?? {}) as Addr;
+
+  const confirmCancel = () => {
+    if (!cancelReason.trim()) return showToast("Enter a cancellation reason.");
+    cancel.mutate(
+      { orderNumber: order.orderNumber, reason: cancelReason.trim() },
+      { onSuccess: () => { setCancelOpen(false); showToast("Order cancelled."); }, onError: (e) => showToast(errorMessage(e)) },
+    );
+  };
 
   return (
     <StoreScroll>
-      <Crumbs trail={[{ label: "Orders & tracking", href: "/orders" }, { label: order.id }]} />
-      <PageHeading title={`Order ${order.id}`} subtitle={`Placed ${order.date} · View items, payment, delivery, and support.`} />
+      <Crumbs trail={[{ label: "Orders & tracking", href: "/orders" }, { label: order.orderNumber }]} />
+      <PageHeading title={`Order ${order.orderNumber}`} subtitle={`Placed ${whenLabel(order.placedAt)} · View items, payment, delivery, and support.`} />
       <Button label="All orders" icon="chevron-left" variant="ghost" onPress={() => router.replace("/orders")} style={{ alignSelf: "flex-start" }} />
 
       <Card style={{ gap: 12 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <View><Text style={styles.h2}>Items in this order</Text><Text style={styles.sub}>{lines.length} {lines.length === 1 ? "product" : "products"} · {qty} {qty === 1 ? "item" : "items"}</Text></View>
-          <Pill>{order.status}</Pill>
+          <View><Text style={styles.h2}>Items in this order</Text><Text style={styles.sub}>{order.lines.length} {order.lines.length === 1 ? "product" : "products"} · {order.itemCount} {order.itemCount === 1 ? "item" : "items"}</Text></View>
+          <Pill>{statusLabel(order.status)}</Pill>
         </View>
-        {lines.map((l) => (
-          <View key={l.key} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-            <View style={styles.thumb}>{l.product ? <Image source={productImage(l.product)} style={{ width: "80%", height: "80%" }} resizeMode="contain" /> : <Feather name="package" size={24} color={colors.muted} />}</View>
-            <View style={{ flex: 1, gap: 2 }}><Text style={{ fontWeight: "700", color: colors.ink, fontSize: 13 }} numberOfLines={2}>{l.name}</Text><Text style={styles.sub}>{l.product ? `${l.product.sku} · ${l.product.category}` : "AeroPartHub product"}</Text><Text style={styles.sub}>Quantity · {l.quantity}</Text></View>
-            <Text style={{ fontWeight: "700", color: colors.ink }}>{l.product ? formatMoney(l.product.price * l.quantity) : lines.length === 1 ? formatMoney(order.total) : "—"}</Text>
-          </View>
-        ))}
-        <View style={styles.total}><Text style={{ color: colors.muted }}>Order total</Text><Text style={{ fontSize: 18, fontWeight: "700", color: colors.ink }}>{formatMoney(order.total)}</Text></View>
+        {order.lines.map((line) => {
+          const thumb = mediaSource(line.image);
+          return (
+            <View key={line.id} style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              <View style={styles.thumb}>{thumb ? <Image source={thumb} style={{ width: "80%", height: "80%" }} resizeMode="contain" /> : <Feather name="package" size={24} color={colors.muted} />}</View>
+              <View style={{ flex: 1, gap: 2 }}><Text style={{ fontWeight: "700", color: colors.ink, fontSize: 13 }} numberOfLines={2}>{line.name}</Text><Text style={styles.sub}>{line.sku}</Text><Text style={styles.sub}>Quantity · {line.quantity}</Text></View>
+              <Text style={{ fontWeight: "700", color: colors.ink }}>{formatPaise(line.linePaise)}</Text>
+            </View>
+          );
+        })}
+        <View style={styles.metaRow}><Text style={styles.sub}>Shipping</Text><Text style={styles.sub}>{order.totals.shippingPaise ? formatPaise(order.totals.shippingPaise) : "Free"}</Text></View>
+        <View style={styles.metaRow}><Text style={styles.sub}>GST (included)</Text><Text style={styles.sub}>{formatPaise(order.totals.taxPaise)}</Text></View>
+        {order.totals.discountPaise > 0 && <View style={styles.metaRow}><Text style={styles.sub}>Discount</Text><Text style={styles.sub}>−{formatPaise(order.totals.discountPaise)}</Text></View>}
+        <View style={styles.total}><Text style={{ color: colors.muted }}>Order total</Text><Text style={{ fontSize: 18, fontWeight: "700", color: colors.ink }}>{formatPaise(order.totalPaise)}</Text></View>
       </Card>
 
       <Card style={{ gap: 12 }}>
-        <View><Text style={styles.h2}>Track order</Text><Text style={styles.sub}>Current status · {order.status}</Text></View>
-        <View style={styles.trackId}><Feather name="truck" size={16} color={colors.violet} /><View><Text style={{ fontWeight: "700", color: colors.ink, fontSize: 13 }}>{order.track === "Label pending" ? "Tracking will appear at dispatch" : order.track}</Text><Text style={styles.sub}>{order.track === "Label pending" ? "Carrier details are not available yet" : "Carrier reference"}</Text></View></View>
-        {steps.map((s) => (
-          <View key={s.title} style={{ flexDirection: "row", gap: 12 }}>
-            <View style={[styles.dot, s.done && { backgroundColor: colors.success }]}><Feather name={s.done ? "check" : "truck"} size={10} color="#fff" /></View>
-            <View><Text style={{ fontWeight: "700", color: s.done ? colors.ink : colors.muted }}>{s.title}</Text><Text style={styles.sub}>{s.detail}</Text></View>
+        <View><Text style={styles.h2}>Track order</Text><Text style={styles.sub}>Current status · {statusLabel(order.status)}</Text></View>
+        <View style={styles.trackId}>
+          <Feather name="truck" size={16} color={colors.violet} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ fontWeight: "700", color: colors.ink, fontSize: 13 }}>{shipment?.awb ?? "Tracking will appear at dispatch"}</Text>
+            <Text style={styles.sub}>
+              {shipment?.carrier ? `${shipment.carrierName || shipment.carrier} · ${statusLabel(shipment.status)}` : "Carrier details are not available yet"}
+            </Text>
+            {typeof shipment?.expectedDeliveryDate === "string" && shipment.expectedDeliveryDate ? (
+              <Text style={styles.sub}>Expected delivery · {dateLabel(shipment.expectedDeliveryDate)}</Text>
+            ) : null}
+            {shipment?.trackingUrl ? (
+              <Text style={{ color: colors.violet, fontWeight: "700", fontSize: 12, marginTop: 2 }} onPress={() => void Linking.openURL(shipment.trackingUrl!)}>
+                Track with carrier →
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        {order.timeline.map((ev, i) => (
+          <View key={ev.id ?? i} style={{ flexDirection: "row", gap: 12 }}>
+            <View style={[styles.dot, { backgroundColor: colors.success }]}><Feather name="check" size={10} color="#fff" /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: "700", color: colors.ink }}>{statusLabel(ev.to ?? ev.status ?? "update")}</Text>
+              <Text style={styles.sub}>{whenLabel(ev.at)}{ev.note ? ` · ${ev.note}` : ""}</Text>
+            </View>
           </View>
         ))}
       </Card>
 
-      <Card style={{ gap: 8 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Text style={styles.h2}>Payment</Text><Pill>{paymentState}</Pill></View>
-        <View><Text style={styles.sub}>Payment method</Text><Text style={styles.val}>{order.payment}</Text></View>
-        <View><Text style={styles.sub}>Order reference</Text><Text style={styles.val}>{order.id}</Text></View>
-        {shipping && <View style={{ marginTop: 6 }}><Text style={styles.sub}>Delivery address</Text><Text style={styles.val}>{shipping.recipient}</Text><Text style={styles.sub}>{shipping.line1}{shipping.line2 ? `, ${shipping.line2}` : ""}, {shipping.city}, {shipping.state} {shipping.postalCode}</Text></View>}
+      <Card style={{ gap: 10 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Text style={styles.h2}>Payment</Text><Pill>{statusLabel(order.paymentStatus)}</Pill></View>
+        <View><Text style={styles.sub}>Payment method</Text><Text style={styles.val}>{payment?.method ? payment.method.toUpperCase() : "Razorpay"}</Text></View>
+        <View><Text style={styles.sub}>Order reference</Text><Text style={styles.val}>{order.orderNumber}</Text></View>
+        {payment?.failureMessage ? <View><Text style={styles.sub}>Last attempt</Text><Text style={styles.val}>{payment.failureMessage}</Text></View> : null}
+        {shipAddr.recipient ? (
+          <View style={{ marginTop: 4 }}><Text style={styles.sub}>Delivery address</Text><Text style={styles.val}>{shipAddr.recipient}</Text><Text style={styles.sub}>{shipAddr.line1}{shipAddr.line2 ? `, ${shipAddr.line2}` : ""}, {shipAddr.city}, {shipAddr.state} {shipAddr.postalCode}</Text></View>
+        ) : null}
+        {billAddr.recipient ? (
+          <View style={{ marginTop: 4 }}><Text style={styles.sub}>Billing address</Text><Text style={styles.val}>{billAddr.recipient}</Text><Text style={styles.sub}>{billAddr.line1}{billAddr.line2 ? `, ${billAddr.line2}` : ""}, {billAddr.city}, {billAddr.state} {billAddr.postalCode}</Text></View>
+        ) : null}
+        {order.invoice && (
+          <Button label="Download invoice" icon="download" variant="ghost" onPress={() => api.account.downloadInvoice(order.orderNumber).catch((e) => showToast(errorMessage(e)))} />
+        )}
+        {order.canCancel && (
+          <Button label="Cancel order" icon="x-circle" variant="ghost" onPress={() => setCancelOpen(true)} />
+        )}
       </Card>
 
       <Card style={{ gap: 10 }}>
         <View><Text style={styles.h2}>Need support?</Text><Text style={styles.sub}>We’re here to help with this order.</Text></View>
-        {ticket ? (
-          <View style={{ gap: 4 }}><Text style={{ fontWeight: "700", color: colors.ink }}>Support request raised</Text><Text style={styles.sub}>Request {ticket.id} is linked to order {ticket.orderId}. The support team will call shortly.</Text><Text style={{ color: colors.violet, fontWeight: "700" }} onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}>{SUPPORT_EMAIL}</Text></View>
+        {ticketRef ? (
+          <View style={{ gap: 4 }}>
+            <Text style={{ fontWeight: "700", color: colors.ink }}>Support request raised</Text>
+            <Text style={styles.sub}>Request {ticketRef} is linked to order {order.orderNumber}.</Text>
+          </View>
         ) : (
-          <>
-            <Button label="Contact order support" icon="arrow-right" onPress={() => raise.mutate(order.id, { onSuccess: (t) => showToast(`Ticket ${t.id} raised. Our team will call shortly.`) })} />
-            <Text style={styles.sub}>Prefer email? <Text style={{ color: colors.violet, fontWeight: "700" }} onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}>{SUPPORT_EMAIL}</Text></Text>
-          </>
+          <Button
+            label={raiseTicket.isPending ? "Sending…" : "Contact order support"}
+            icon="arrow-right"
+            disabled={raiseTicket.isPending}
+            onPress={() => raiseTicket.mutate({ orderNumber: order.orderNumber, message: `I need help with order ${order.orderNumber}.` }, { onSuccess: (t) => setTicketRef(t.reference), onError: (e) => showToast(errorMessage(e)) })}
+          />
         )}
+        {supportEmail ? <Text style={styles.sub}>Prefer email? <Text style={{ color: colors.violet, fontWeight: "700" }} onPress={() => void Linking.openURL(`mailto:${supportEmail}`)}>{supportEmail}</Text></Text> : null}
       </Card>
+
+      <Modal visible={cancelOpen} transparent animationType="slide" onRequestClose={() => setCancelOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <Card style={{ gap: 12 }}>
+            <Text style={styles.h2}>Cancel order {order.orderNumber}</Text>
+            <Text style={styles.sub}>Why do you want to cancel this order?</Text>
+            <TextInput style={styles.input} placeholder="Reason for cancellation" value={cancelReason} onChangeText={setCancelReason} />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Button label="Keep order" variant="ghost" onPress={() => setCancelOpen(false)} style={{ flex: 1 }} />
+              <Button label={cancel.isPending ? "Cancelling…" : "Confirm cancel"} onPress={confirmCancel} disabled={cancel.isPending} style={{ flex: 1 }} />
+            </View>
+          </Card>
+        </View>
+      </Modal>
     </StoreScroll>
   );
 }
@@ -100,7 +173,10 @@ const styles = StyleSheet.create({
   sub: { fontSize: 12, color: colors.muted },
   val: { fontSize: 13, fontWeight: "700", color: colors.ink },
   thumb: { width: 58, height: 58, borderRadius: 12, backgroundColor: "#e8edf9", alignItems: "center", justifyContent: "center" },
+  metaRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   total: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 },
   trackId: { flexDirection: "row", gap: 10, alignItems: "center", backgroundColor: colors.surfaceTint, borderRadius: 10, padding: 12 },
   dot: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.border, alignItems: "center", justifyContent: "center", marginTop: 1 },
+  modalBackdrop: { flex: 1, backgroundColor: "#0c072177", justifyContent: "center", padding: 20 },
+  input: { borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, paddingHorizontal: 12, height: 44, fontSize: 14, color: colors.ink, backgroundColor: "#fff" },
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, RotateCcw, ShieldCheck, Star, Truck } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Play, Plus, RotateCcw, ShieldCheck, Star, Truck, X } from "lucide-react";
 import type { ProductDetail, ReviewsPage } from "@aeroparthub/types";
 import { useProductReviews } from "@aeroparthub/data";
 import { LoadingBlock, PageButton } from "@/components/common/ui";
@@ -63,7 +63,7 @@ function Specifications({ product }: { product: ProductDetail }) {
 function Shipping({ product }: { product: ProductDetail }) {
   return (
     <div className="za-product-shipping-grid">
-      <article><Truck size={20} /><h3>Delivery</h3><p>Tracked shipping across serviceable Indian pincodes. Delivery timing and cost are confirmed after checking your location.</p></article>
+      <article><Truck size={20} /><h3>Delivery</h3><p>Delivery in 3–5 business days across India. Shipping charges are confirmed at checkout.</p></article>
       <article><RotateCcw size={20} /><h3>Replacement support</h3><p>If an item arrives damaged or has a covered issue, you can ask for a replacement within {product.replacementWindowDays} days of delivery.</p></article>
       <article><ShieldCheck size={20} /><h3>Warranty &amp; care</h3><p>Manufacturer coverage and care guidance vary by product. Check the package documentation or contact our support team.</p></article>
     </div>
@@ -73,51 +73,198 @@ function Shipping({ product }: { product: ProductDetail }) {
 function Reviews({ idOrSlug, product }: { idOrSlug: string; product: ProductDetail }) {
   const { data: env, isLoading } = useProductReviews(idOrSlug);
   const [writing, setWriting] = useState(false);
+  const [activeReviewId, setActiveReviewId] = useState<string | null>(null);
+  const [mediaIndex, setMediaIndex] = useState<number | null>(null);
   if (isLoading) return <LoadingBlock label="Loading reviews…" />;
   const reviews = (env?.data ?? []) as ReviewsPage["data"];
   const summary = env?.meta["summary"] as ReviewsPage["summary"] | undefined;
+  const average = summary?.average ?? product.rating.average;
   const total = summary?.count ?? product.rating.count;
+  const filledStars = Math.max(0, Math.min(5, Math.round(average)));
+  const activeReview = reviews.find((review) => review.id === activeReviewId) ?? null;
+  const activeMedia = activeReview?.media ?? [];
+  const viewerItem = mediaIndex !== null ? activeMedia[mediaIndex] ?? null : null;
+
   return (
-    <div className="za-product-reviews-panel">
-      <div className="za-review-write"><PageButton primary onClick={() => setWriting(true)}>Write a review</PageButton><small>Only for products delivered to you. Add photos or a short video if you like.</small></div>
-      {writing && <ReviewForm idOrSlug={idOrSlug} productName={product.name} onClose={() => setWriting(false)} />}
-      <div className="za-review-score">
-        <strong>{(summary?.average ?? product.rating.average).toFixed(1)}</strong>
-        <div><span className="za-review-stars">★★★★★</span><small>{total} customer reviews</small></div>
-      </div>
-      {summary && (
+    <>
+      <div className="za-product-reviews-panel">
+        <div className="za-review-score">
+          <strong>{average.toFixed(1)}</strong>
+          <div>
+            <span className="za-review-stars" aria-label={`${average.toFixed(1)} out of 5 stars`}>
+              {"★".repeat(filledStars)}
+              {"☆".repeat(5 - filledStars)}
+            </span>
+            <small>{total} customer {total === 1 ? "review" : "reviews"}</small>
+          </div>
+        </div>
         <div className="za-rating-distribution">
           {[5, 4, 3, 2, 1].map((rating) => {
-            const count = summary.distribution[String(rating)] ?? 0;
+            const count = summary?.distribution[String(rating)] ?? 0;
             const percent = total ? Math.round((count / total) * 100) : 0;
             return <div key={rating}><span>{rating} stars</span><i><b style={{ width: `${percent}%` }} /></i><small>{percent}%</small></div>;
           })}
         </div>
-      )}
-      <div className="za-review-list">
-        {reviews.length === 0 && <p>No reviews yet.</p>}
-        {reviews.map((review) => (
-          <article className="za-review-card" key={review.id}>
-            <div className="za-review-main">
-              <span className="za-review-author-row">
-                <span className="za-review-avatar">{review.author.initials}</span>
-                <span className="za-review-author-copy"><strong>{review.author.displayName}</strong><small>{review.verifiedPurchase ? "Verified purchase" : "Customer review"} · {new Date(review.createdAt).toLocaleDateString("en-IN")}</small></span>
-                <span className="za-review-rating"><Star size={12} fill="currentColor" /> {review.rating.toFixed(1)}</span>
-              </span>
-              <strong className="za-review-title">{review.title}</strong>
-              <span className="za-review-excerpt">{review.body}</span>
-              {!!review.media?.length && (
-                <span className="za-review-media">
-                  {review.media.map((m) => m.kind === "video"
-                    ? <video key={m.id} src={m.url} controls preload="metadata" />
-                    : <a key={m.id} href={m.url} target="_blank" rel="noopener noreferrer"><img src={m.url} alt="Customer photo" loading="lazy" /></a>)}
+        <div className="za-review-list">
+          <div className="za-review-write">
+            <PageButton onClick={() => setWriting((v) => !v)}>
+              {writing ? "Close review form" : <>Write a review <Plus size={13} /></>}
+            </PageButton>
+            <small>Only for products delivered to you. Add photos or a short video if you like.</small>
+          </div>
+          {writing && <ReviewForm idOrSlug={idOrSlug} productName={product.name} onClose={() => setWriting(false)} />}
+          {reviews.length === 0 && <p className="za-review-empty">No reviews yet. Be the first verified buyer to review this part.</p>}
+          {reviews.map((review) => (
+            <article className="za-review-card" key={review.id}>
+              <button
+                type="button"
+                className="za-review-main"
+                onClick={() => { setMediaIndex(null); setActiveReviewId(review.id); }}
+                aria-label={`Read ${review.author.displayName}'s review`}
+              >
+                <span className="za-review-author-row">
+                  <span className="za-review-avatar">{review.author.initials}</span>
+                  <span className="za-review-author-copy">
+                    <strong>{review.author.displayName}</strong>
+                    <small>{review.verifiedPurchase ? "Verified purchase" : "Customer review"} · {new Date(review.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</small>
+                  </span>
+                  <span className="za-review-rating"><Star size={12} fill="currentColor" /> {review.rating.toFixed(1)}</span>
                 </span>
+                {review.title && <strong className="za-review-title">{review.title}</strong>}
+                <span className="za-review-excerpt">{review.body}</span>
+                <span className="za-review-open">Read full review <ArrowRight size={12} /></span>
+              </button>
+              {!!review.media?.length && (
+                <div className="za-review-photo-strip" aria-label={`${review.media.length} customer media items`}>
+                  {review.media.map((m, index) => (
+                    <button
+                      type="button"
+                      key={m.id}
+                      aria-label={m.kind === "video" ? `Play customer video ${index + 1}` : `View customer photo ${index + 1}`}
+                      onClick={() => { setActiveReviewId(review.id); setMediaIndex(index); }}
+                    >
+                      {m.kind === "video" ? (
+                        <span className="za-review-video-thumb">
+                          <video src={m.url} preload="metadata" muted playsInline />
+                          <span className="za-review-video-play" aria-hidden="true"><Play size={14} fill="currentColor" /></span>
+                        </span>
+                      ) : (
+                        <img src={m.url} alt="Customer photo" loading="lazy" />
+                      )}
+                    </button>
+                  ))}
+                </div>
               )}
-            </div>
-          </article>
-        ))}
+            </article>
+          ))}
+        </div>
       </div>
-    </div>
+
+      {activeReview && mediaIndex === null && (
+        <div
+          className="za-review-modal-backdrop"
+          role="presentation"
+          tabIndex={-1}
+          ref={(el) => el?.focus()}
+          onClick={() => setActiveReviewId(null)}
+          onKeyDown={(event) => { if (event.key === "Escape") setActiveReviewId(null); }}
+        >
+          <section className="za-review-modal" role="dialog" aria-modal="true" aria-labelledby="za-review-modal-title" onClick={(event) => event.stopPropagation()}>
+            <header className="za-review-modal-header">
+              <div className="za-review-modal-author">
+                <span className="za-review-avatar">{activeReview.author.initials}</span>
+                <span>
+                  <strong>{activeReview.author.displayName}</strong>
+                  <small>{activeReview.verifiedPurchase ? "Verified purchase" : "Customer review"} · {new Date(activeReview.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</small>
+                </span>
+              </div>
+              <button type="button" className="za-review-modal-close" aria-label="Close review" onClick={() => setActiveReviewId(null)}><X size={19} /></button>
+            </header>
+            <div className="za-review-modal-rating">
+              <span className="za-review-stars">{"★".repeat(Math.round(activeReview.rating))}{"☆".repeat(5 - Math.round(activeReview.rating))}</span>
+              <strong>{activeReview.rating.toFixed(1)} / 5</strong>
+            </div>
+            <h2 id="za-review-modal-title">{activeReview.title || "Customer review"}</h2>
+            <p className="za-review-modal-body">{activeReview.body}</p>
+            {!!activeMedia.length && (
+              <div className="za-review-modal-photos">
+                <strong>Customer photos &amp; videos</strong>
+                <div>
+                  {activeMedia.map((m, index) => (
+                    <button
+                      type="button"
+                      key={m.id}
+                      aria-label={m.kind === "video" ? `Play customer video ${index + 1}` : `Open customer photo ${index + 1}`}
+                      onClick={() => setMediaIndex(index)}
+                    >
+                      {m.kind === "video" ? (
+                        <span className="za-review-video-thumb">
+                          <video src={m.url} preload="metadata" muted playsInline />
+                          <span className="za-review-video-play" aria-hidden="true"><Play size={16} fill="currentColor" /></span>
+                        </span>
+                      ) : (
+                        <img src={m.url} alt="Customer review photo" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {activeReview && mediaIndex !== null && viewerItem && (
+        <div
+          className="za-review-photo-viewer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Customer review media viewer"
+          tabIndex={-1}
+          ref={(el) => el?.focus()}
+          onClick={() => setMediaIndex(null)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setMediaIndex(null);
+            if (activeMedia.length > 1 && event.key === "ArrowLeft") setMediaIndex((i) => (i === null ? 0 : (i + activeMedia.length - 1) % activeMedia.length));
+            if (activeMedia.length > 1 && event.key === "ArrowRight") setMediaIndex((i) => (i === null ? 0 : (i + 1) % activeMedia.length));
+          }}
+        >
+          <div className="za-review-photo-viewer-top">
+            <span>{activeReview.author.displayName} · {viewerItem.kind === "video" ? "Customer video" : "Customer photo"}</span>
+            <button type="button" aria-label="Close media viewer" onClick={() => setMediaIndex(null)}><X size={20} /></button>
+          </div>
+          {activeMedia.length > 1 && (
+            <button
+              type="button"
+              className="za-review-photo-prev"
+              aria-label="Previous customer media"
+              onClick={(event) => { event.stopPropagation(); setMediaIndex((i) => (i === null ? 0 : (i + activeMedia.length - 1) % activeMedia.length)); }}
+            >
+              <ChevronLeft size={24} />
+            </button>
+          )}
+          {viewerItem.kind === "video" ? (
+            <video className="za-review-photo-full" src={viewerItem.url} controls autoPlay playsInline onClick={(event) => event.stopPropagation()} />
+          ) : (
+            <img className="za-review-photo-full" src={viewerItem.url} alt={`${activeReview.author.displayName} review photo`} onClick={(event) => event.stopPropagation()} />
+          )}
+          {activeMedia.length > 1 && (
+            <button
+              type="button"
+              className="za-review-photo-next"
+              aria-label="Next customer media"
+              onClick={(event) => { event.stopPropagation(); setMediaIndex((i) => (i === null ? 0 : (i + 1) % activeMedia.length)); }}
+            >
+              <ChevronRight size={24} />
+            </button>
+          )}
+          <div className="za-review-photo-viewer-bottom">
+            <span>{activeReview.title || "Customer review"}</span>
+            <small>{mediaIndex + 1} / {activeMedia.length}</small>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

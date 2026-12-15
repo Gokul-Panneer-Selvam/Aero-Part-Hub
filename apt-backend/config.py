@@ -92,11 +92,8 @@ class Settings(BaseSettings):
     preorder_max_quantity: int = 10
     payment_window_minutes: int = 30  # how long stock is held for an unpaid order
     coupon_applies_to_deal_items: bool = False  # business decision: do coupons stack on top of deal prices?
-    shipping_provider: str = "ratecard"  # ratecard; a courier with an API registers its own adapter (M07)
     default_weight_grams: int = 500
-    carrier_tracking_url_template: str = ""  # e.g. https://carrier.example/track?awb={awb}; used when the carrier gives no link
-    carrier_webhook_key: str = ""  # shared secret the carrier sends in X-AeroPartHub-Webhook-Key
-    shipment_poll_limit: int = 50
+    carrier_tracking_url_template: str = ""  # e.g. https://carrier.example/track?awb={awb}; used for manual AWB links
     abandonment_hours_over_10k: int = 24
     abandonment_hours_5k_to_10k: int = 72
     abandonment_hours_under_5k: int = 120
@@ -113,8 +110,17 @@ class Settings(BaseSettings):
     payment_reconcile_after_minutes: int = 2
 
     # ── assistant and support (M08) ──
-    assistant_provider: str = "rules"  # rules = answers only from the catalogue snapshot, no AI model. An LLM adapter is an open decision
-    knowledge_indexer: str = "local"
+    assistant_provider: str = "rules"  # rules | bedrock
+    knowledge_indexer: str = "local"  # local | pgvector
+    aws_region: str = "ap-south-1"
+    bedrock_region: str = ""  # optional override of aws_region
+    bedrock_chat_model_id: str = "anthropic.claude-3-haiku-20240307-v1:0"
+    bedrock_embed_model_id: str = "amazon.titan-embed-text-v2:0"
+    bedrock_embed_dimensions: int = 1024
+    bedrock_timeout_seconds: float = 20.0
+    bedrock_max_tokens: int = 512
+    bedrock_top_k: int = 8
+    bedrock_search_max_distance: float = 0.55
     chat_message_max_chars: int = 1000
     chat_max_messages: int = 100  # per conversation
     knowledge_stale_job_minutes: int = 15

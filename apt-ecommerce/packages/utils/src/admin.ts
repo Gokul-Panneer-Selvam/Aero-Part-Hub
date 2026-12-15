@@ -50,8 +50,62 @@ export const adminSegment = (id: AdminPageId) => (id === "dashboard" ? "" : id);
 
 /* ───────────── Orders & stock helpers (existing) ───────────── */
 
-export const ORDER_STATUSES = ["Processing", "In transit", "Delivered", "Cancelled"] as const;
-export const nextOrderStatus = (status: string) => (status === "Processing" ? "In transit" : status === "In transit" ? "Delivered" : "");
+export const ORDER_STATUSES = [
+  "Ordered",
+  "Processing",
+  "Packed",
+  "Shipped",
+  "Delivered",
+  "Cancelled",
+  "Replaced",
+] as const;
+
+export const COURIER_OPTIONS = [
+  "DTDC",
+  "Delhivery",
+  "Blue Dart",
+  "ST Courier",
+  "Professional Couriers",
+  "India Post",
+  "Other Courier",
+] as const;
+
+export const nextOrderStatus = (status: string) =>
+  status === "Ordered"
+    ? "Processing"
+    : status === "Processing"
+      ? "Packed"
+      : status === "Shipped"
+        ? "Delivered"
+        : "";
+
+export function formatShipmentDateLabel(value?: string | null): string {
+  if (!value) return "";
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+export function formatShipmentNotificationText(params: {
+  customerName: string;
+  orderNumber: string;
+  courierName: string;
+  awb: string;
+  trackingUrl?: string | null;
+  expectedDeliveryDate?: string | null;
+}): string {
+  const lines = [
+    `Dear ${params.customerName},`,
+    `Your AeroPartHub order #${params.orderNumber} has been shipped through ${params.courierName}.`,
+    `Tracking Number: ${params.awb}`,
+  ];
+  const tracking = params.trackingUrl?.trim();
+  if (tracking) lines.push(`Track Your Order: ${tracking}`);
+  const expected = formatShipmentDateLabel(params.expectedDeliveryDate);
+  if (expected) lines.push(`Expected Delivery: ${expected}`);
+  lines.push("Thank you for shopping with AeroPartHub.", "Powering Every Flight Forward");
+  return lines.join("\n");
+}
 
 export function stockState(stock: number, threshold: number) {
   return stock === 0 ? "Out of stock" : stock <= threshold ? "Low stock" : "Available";

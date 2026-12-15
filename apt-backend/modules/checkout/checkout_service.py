@@ -30,7 +30,7 @@ from modules.checkout.checkout_repo import CheckoutRepo
 from modules.inventory.inventory_service import InventoryReservationService
 from modules.order.order_notify_service import order_email
 from modules.order.order_workflow_service import Actor, add_event, cancel_order_record
-from clients.shipping_client import ShippingCarrierFactory, ShippingSettingsService, chargeable_weight_grams, delivery_window
+from clients.shipping_client import ShippingSettingsService, chargeable_weight_grams, delivery_window, get_rate_card
 from modules.checkout.checkout_exceptions import AddressNotFound, AddressNotServiceable, CartChanged, CartEmpty, IdempotencyConflict, ItemsUnavailable, PreviewStale, PriceChanged
 from utils.exceptions import GstinInvalid
 from utils.exceptions import AppException
@@ -108,7 +108,7 @@ class CheckoutService:
             chargeable_weight_grams(extras[l.item.product_id].weight_grams or self.cfg.default_weight_grams, extras[l.item.product_id].length_cm, extras[l.item.product_id].width_cm, extras[l.item.product_id].height_cm, divisor) * l.quantity
             for l in lines
         )
-        carrier = ShippingCarrierFactory.create(self.s)
+        carrier = get_rate_card(self.s)
         net_before_shipping = comp.subtotal_paise - comp.discount_paise
         quote = carrier.quote(weight_grams=weight, postal_code=shipping_address.postal_code, subtotal_paise=net_before_shipping)
         if not quote.serviceable:

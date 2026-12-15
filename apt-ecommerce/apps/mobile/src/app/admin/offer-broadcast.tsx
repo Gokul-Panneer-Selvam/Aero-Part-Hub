@@ -32,6 +32,10 @@ export default function OfferBroadcast() {
         <Field label="Message"><AdminInput multiline value={message} onChangeText={setMessage} placeholder="Write the offer…" /></Field>
         <Button label="Send broadcast" icon="send" onPress={submit} disabled={send.isPending} />
       </AdminCard>
+      <AdminCard title="Message preview" subtitle={`${channel === "email" ? "Email" : "Push"} · ${audience}`}>
+        <Text style={{ fontWeight: "700", color: colors.ink, fontSize: 15 }}>{subject || "Subject appears here"}</Text>
+        <Text style={{ fontSize: 13, color: colors.muted, lineHeight: 19 }}>{message || "Your offer message appears here as customers will see it."}</Text>
+      </AdminCard>
       <AdminCard title="History" subtitle={`${history.length} sent`} flush>
         {history.length === 0 ? <View style={{ padding: 16 }}><Text style={{ color: colors.muted, fontSize: 13 }}>No broadcasts yet.</Text></View> : history.map((h, i) => (
           <ListRow key={h.id} last={i === history.length - 1}><Text style={{ fontWeight: "700", color: colors.ink }}>{h.subject}</Text><Text style={{ fontSize: 11, color: colors.muted }}>{h.at} · {h.channel} · {h.audience} · {h.recipients} recipients</Text><Text style={{ fontSize: 12, color: colors.ink }}>{h.message}</Text></ListRow>
