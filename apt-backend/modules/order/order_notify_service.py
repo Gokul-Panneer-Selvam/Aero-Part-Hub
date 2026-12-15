@@ -27,7 +27,15 @@ def order_email(uow: UnitOfWork, template: str, order: Order, shipment: Shipment
     customer = repo.get_customer(order.customer_id)
     params = {"name": customer.full_name, "orderNumber": order.order_number, "total": f"Rs. {order.total_paise / 100:,.2f}", "url": _url(order), **extra}
     if shipment is not None:
-        params.update(carrier=shipment.carrier, awb=shipment.awb, trackingUrl=shipment.tracking_url or "")
+        params.update(
+            carrier=shipment.carrier,
+            carrierName=shipment.carrier_name or shipment.carrier.upper(),
+            awb=shipment.awb,
+            trackingUrl=shipment.tracking_url or "",
+            dispatchDate=shipment.dispatch_date.strftime("%d %b %Y") if shipment.dispatch_date else "",
+            expectedDelivery=shipment.expected_delivery_date.strftime("%d %b %Y") if shipment.expected_delivery_date else "",
+            remarks=shipment.remarks or "",
+        )
     if template == "order_confirmed":
         from clients.shipping_client import ShippingSettingsService, delivery_window
 

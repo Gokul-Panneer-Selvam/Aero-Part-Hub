@@ -11,7 +11,17 @@ import { Heading, LoadingBlock, PageButton, Status } from "@/components/common/u
 import { useNav } from "@/hooks/useNav";
 import { routes } from "@/lib/routes";
 
-const statusLabel = (s: string) => s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+const STATUS_LABELS: Record<string, string> = {
+  placed: "Ordered",
+  processing: "Processing",
+  packed: "Packed",
+  shipped: "Shipped",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+  replaced: "Replaced",
+};
+const statusLabel = (s: string) => STATUS_LABELS[s.toLowerCase()] ?? s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+const dateLabel = (v: unknown) => (typeof v === "string" ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T00:00:00` : v).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "");
 const when = (v: unknown) => (typeof v === "string" ? new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "");
 type Addr = { recipient?: string; phone?: string; line1?: string; line2?: string; city?: string; state?: string; postalCode?: string };
 const addressLines = (a?: Record<string, unknown> | null) => {
@@ -84,7 +94,14 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                 <Truck size={16} />
                 <span>
                   <strong>{shipment?.awb ?? "Tracking will appear at dispatch"}</strong>
-                  <small>{shipment?.carrier ? `${shipment.carrier} · ${statusLabel(shipment.status)}` : "Carrier details are not available yet"}</small>
+                  <small>
+                    {shipment?.carrier
+                      ? `${shipment.carrierName || shipment.carrier} · ${statusLabel(shipment.status)}`
+                      : "Carrier details are not available yet"}
+                  </small>
+                  {typeof shipment?.expectedDeliveryDate === "string" && shipment.expectedDeliveryDate && (
+                    <small>Expected delivery · {dateLabel(shipment.expectedDeliveryDate)}</small>
+                  )}
                   {shipment?.trackingUrl && <a href={shipment.trackingUrl} target="_blank" rel="noreferrer">Track with carrier</a>}
                 </span>
               </div>

@@ -8,7 +8,16 @@ import { Heading, LoadingBlock, PageButton, Status } from "@/components/common/u
 import { useNav } from "@/hooks/useNav";
 import { routes } from "@/lib/routes";
 
-const statusLabel = (s: string) => s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+const STATUS_LABELS: Record<string, string> = {
+  placed: "Ordered",
+  processing: "Processing",
+  packed: "Packed",
+  shipped: "Shipped",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+  replaced: "Replaced",
+};
+const statusLabel = (s: string) => STATUS_LABELS[s.toLowerCase()] ?? s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 export function OrdersPage() {
   const nav = useNav();

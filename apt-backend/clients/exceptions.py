@@ -4,10 +4,6 @@ from __future__ import annotations
 from utils.exceptions import BadRequestError, NotFoundError, ServiceUnavailableError, UnauthorizedError, UnprocessableError, UpstreamError, UpstreamTimeoutError
 
 
-class CarrierWebhookUnavailable(NotFoundError):
-    code = 'CARRIER_WEBHOOK_UNAVAILABLE'
-    message = 'No courier integration is configured.'
-
 class InvalidShippingSettings(UnprocessableError):
     code = 'INVALID_SHIPPING_SETTINGS'
     message = 'The shipping settings are not valid.'
@@ -37,15 +33,11 @@ class PaymentProviderUnavailable(UpstreamError):
     message = 'The payment provider is unavailable. Please try again.'
 
 
-class CarrierBookingUnavailable(UnprocessableError):
-    code = "CARRIER_BOOKING_UNAVAILABLE"
-    message = "No courier integration is configured, so the tracking number must be entered by hand."
+class AssistantProviderTimeout(UpstreamTimeoutError):
+    code = "ASSISTANT_PROVIDER_TIMEOUT"
+    message = "The product guide took too long to respond. Please try again."
 
 
-class CarrierUnavailable(UpstreamError):
-    code = 'CARRIER_UNAVAILABLE'
-    message = 'The courier is unavailable. Please try again.'
-
-class CarrierPayloadInvalid(BadRequestError):
-    code = 'CARRIER_PAYLOAD_INVALID'
-    message = 'The courier event body is not valid.'
+class AssistantProviderUnavailable(UpstreamError):
+    code = "ASSISTANT_PROVIDER_UNAVAILABLE"
+    message = "The product guide is temporarily unavailable. Please try again."

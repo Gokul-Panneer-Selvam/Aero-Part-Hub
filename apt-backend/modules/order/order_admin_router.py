@@ -11,9 +11,7 @@ from utils.id_util import new_id
 from utils.pagination_util import clamp_limit, decode_cursor, page_info
 from utils.security_util import AdminContext, require_permission
 from schemas.commerce_schema import Order
-from schemas.order_schema import OrderNote, ReplacementRequest, Shipment
-from clients.shipping_client import ShippingCarrierFactory
-from modules.shipping.shipping_tracking_service import sync_shipment
+from schemas.order_schema import OrderNote, ReplacementRequest
 from modules.audit.audit_service import AuditService
 from modules.order.order_invoice_service import InvoiceService, invoice_pdf, packing_slip_pdf
 from modules.order.order_repo import OrderRepo
@@ -25,7 +23,7 @@ from modules.order.order_workflow_service import Actor, lock_order
 from utils.route_util import TypedRoute
 from modules.order.order_dto import AdminOrderDetailOut, ApproveReplacementOut, BulkTransitionsOut, GetInvoiceOut, IssueInvoiceOut, ListOrdersOut, ListReplacementsOut, RejectReplacementOut, RequestInformationOut, ReversePickupOut
 from modules.order.order_dto import BulkTransitionIn, CancelIn, CourierIn, NoteIn, PackageIn, ReviewIn, ShipmentEventIn, TransitionIn
-from modules.order.order_exceptions import CarrierTrackingUnavailable, EvidenceNotFound, InvoiceNotAllowed, LabelNotAvailable, ShipmentNotFound
+from modules.order.order_exceptions import EvidenceNotFound, InvoiceNotAllowed, ShipmentNotFound
 from utils.exceptions import AppException
 
 router = APIRouter(route_class=TypedRoute, prefix="/admin")
@@ -34,6 +32,9 @@ TRACKING_URL = r"^https://\S+$"
 
 class ShipIn(CourierIn):
     note: str = Field(default="", max_length=500)
+    dispatch_date: date | None = None
+    expected_delivery_date: date | None = None
+    remarks: str = Field(default="", max_length=500)
     packages: list[PackageIn] | None = Field(default=None, min_length=1, max_length=10)
 
 
@@ -94,7 +95,7 @@ def get_order(order_number: str, ctx: AdminContext = Depends(require_permission(
     return _detail(ctx, find_order(ctx.uow.session, order_number))
 
 
-@router.post("/orders/{order_number}/transitions", tags=["Admin Orders"], summary="processing | packed | delivered (by hand, note required). Shipping and cancelling have their own routes", response_model=AdminOrderDetailOut)
+@router.post("/orders/{order_number}/transitions", tags=["Admin Orders"], summary="processing | packed | delivered | replaced. Shipping and cancelling have their own routes", response_model=AdminOrderDetailOut)
 def transition(order_number: str, dto: TransitionIn, ctx: AdminContext = Depends(require_permission("orders.manage"))):
     order, changed = _workflow(ctx).advance(order_number, dto.to, dto.note)
     if changed:
@@ -120,12 +121,19 @@ def add_note(order_number: str, dto: NoteIn, ctx: AdminContext = Depends(require
     return json_response(OrderViews(ctx.uow.session).admin_detail(order), 201)
 
 
-@router.post("/orders/{order_number}/shipments", tags=["Admin Orders"], status_code=201, summary="Record the courier and tracking number; moves packed -> shipped", response_model=AdminOrderDetailOut)
+@router.post("/orders/{order_number}/shipments", tags=["Admin Orders"], status_code=201, summary="Record manual courier booking details; moves processing or packed -> shipped", response_model=AdminOrderDetailOut)
 def ship_order(order_number: str, dto: ShipIn, ctx: AdminContext = Depends(require_permission("shipments.manage"))):
     order, shipment = _workflow(ctx).ship(order_number, **{**dto.model_dump(exclude={"packages"}), "packages": [p.model_dump() for p in dto.packages] if dto.packages else None})
-    _audit(ctx, "order.shipped", order, carrier=shipment.carrier, awb=shipment.awb)
+    _audit(ctx, "order.shipped", order, carrier=shipment.carrier_name or shipment.carrier, awb=shipment.awb)
     ctx.uow.session.flush()
     return json_response(OrderViews(ctx.uow.session).admin_detail(order), 201)
+
+
+@router.post("/orders/{order_number}/shipments/{shipment_id}/resend-notification", tags=["Admin Orders"], summary="Resend the shipment notification email to the customer", response_model=AdminOrderDetailOut)
+def resend_shipment_notification(order_number: str, shipment_id: str, ctx: AdminContext = Depends(require_permission("shipments.manage"))):
+    order, shipment = _workflow(ctx).resend_shipment_notification(order_number, shipment_id)
+    _audit(ctx, "order.shipment_notification_resent", order, shipmentId=shipment.id, awb=shipment.awb)
+    return _detail(ctx, order)
 
 
 @router.post("/orders/{order_number}/shipments/{shipment_id}/events", tags=["Admin Orders"], summary="Record a tracking update by hand (until a courier feed is connected)", response_model=AdminOrderDetailOut)
@@ -136,34 +144,6 @@ def shipment_event(order_number: str, shipment_id: str, dto: ShipmentEventIn, ct
         raise ShipmentNotFound()
     _workflow(ctx).record_shipment_event(shipment.id, dto.status, occurred_at=dto.occurred_at, location=dto.location, note=dto.note)
     _audit(ctx, "order.tracking_updated", order, shipmentId=shipment.id, status=dto.status)
-    return _detail(ctx, order)
-
-
-def _shipment_of(ctx: AdminContext, order_number: str, shipment_id: str) -> tuple[Order, Shipment]:
-    order = find_order(ctx.uow.session, order_number)
-    shipment = OrderRepo(ctx.uow.session).get_shipment(shipment_id)
-    if shipment is None or shipment.order_id != order.id:
-        raise ShipmentNotFound()
-    return order, shipment
-
-
-@router.get("/orders/{order_number}/shipments/{shipment_id}/label", tags=["Admin Orders"], summary="Courier label PDF, when the courier supplied one")
-def shipment_label(order_number: str, shipment_id: str, ctx: AdminContext = Depends(require_permission("orders.read"))):
-    _, shipment = _shipment_of(ctx, order_number, shipment_id)
-    if shipment.label is None:
-        raise LabelNotAvailable()
-    return file_response(shipment.label, shipment.label_content_type or "application/pdf", f"label-{shipment.awb}.pdf")
-
-
-@router.post("/orders/{order_number}/shipments/{shipment_id}/refresh", tags=["Admin Orders"], summary="Pull the latest scans from the courier now", response_model=AdminOrderDetailOut)
-def refresh_shipment(order_number: str, shipment_id: str, ctx: AdminContext = Depends(require_permission("shipments.manage"))):
-    order, shipment = _shipment_of(ctx, order_number, shipment_id)
-    carrier = ShippingCarrierFactory.create(ctx.uow.session)
-    if not carrier.supports_booking or carrier.code != shipment.carrier:
-        raise CarrierTrackingUnavailable()
-    new = sync_shipment(_workflow(ctx), shipment, carrier)
-    _audit(ctx, "order.tracking_refreshed", order, shipmentId=shipment.id, newScans=new)
-    ctx.uow.session.flush()
     return _detail(ctx, order)
 
 

@@ -1,11 +1,12 @@
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useCustomers, useOrders, useProducts, useQuotes } from "@aeroparthub/data";
 import { colors } from "@aeroparthub/design-tokens";
 import { useAdminStore } from "@aeroparthub/store";
-import { canOpen, formatMoney, stockState } from "@aeroparthub/utils";
-import { AdminCard, AdminHeading, AdminScroll, BarRow, KpiCard, ListRow } from "@/components/admin-chrome";
+import { ORDER_STATUSES, canOpen, formatMoney, stockState } from "@aeroparthub/utils";
+import { AdminCard, AdminHeading, AdminScroll, BarRow, Chips, KpiCard, ListRow } from "@/components/admin-chrome";
 import { Text } from "@/components/text";
 import { Empty, Pill } from "@/components/ui";
 
@@ -17,12 +18,14 @@ export default function AdminOverview() {
   const { data: orders = [] } = useOrders();
   const { data: customers = [] } = useCustomers();
   const { data: quotes = [] } = useQuotes();
+  const [window, setWindow] = useState<"7 days" | "30 days" | "Quarter">("30 days");
 
-  const revenue = orders.reduce((sum, o) => sum + o.total, 0);
-  const pending = orders.filter((o) => o.status === "Processing").length;
+  const nonCancelled = orders.filter((o) => o.status !== "Cancelled");
+  const revenue = nonCancelled.reduce((sum, o) => sum + o.total, 0);
+  const pending = orders.filter((o) => o.status === "Ordered" || o.status === "Processing" || o.status === "Packed").length;
   const low = products.filter((p) => stockState(p.stock, p.threshold) !== "Available");
   const newQuotes = quotes.filter((q) => q.status === "Needs review").length;
-  const statuses = ["Processing", "In transit", "Delivered", "Cancelled"].map((s) => ({ s, n: orders.filter((o) => o.status === s).length }));
+  const statuses = ORDER_STATUSES.map((s) => ({ s, n: orders.filter((o) => o.status === s).length }));
   const top = [...products].sort((a, b) => b.reviews - a.reviews).slice(0, 4);
 
   const alert = (icon: keyof typeof Feather.glyphMap, label: string, href: string, allowed: boolean) => allowed && (
@@ -34,10 +37,11 @@ export default function AdminOverview() {
   return (
     <AdminScroll>
       <AdminHeading title={`Welcome, ${session?.name.split(" ")[0] ?? "team"}.`} subtitle="Here’s what’s happening across the AeroPartHub workshop." />
+      <Chips options={[{ value: "7 days", label: "7 days" }, { value: "30 days", label: "30 days" }, { value: "Quarter", label: "Quarter" }]} value={window} onChange={(v) => setWindow(v as "7 days" | "30 days" | "Quarter")} />
       {isLoading ? <Empty icon="loader" title="Loading overview…" /> : (
         <>
           <View style={{ gap: 12 }}>
-            <KpiCard label="Order revenue" value={formatMoney(revenue)} hint={`${orders.length} orders recorded`} icon="credit-card" />
+            <KpiCard label={`Order revenue (${window})`} value={formatMoney(revenue)} hint={`${nonCancelled.length} non-cancelled orders`} icon="credit-card" />
             <KpiCard label="Orders" value={String(orders.length)} hint={`${pending} awaiting dispatch`} icon="shopping-bag" />
             <KpiCard label="Customers" value={String(customers.length)} hint={`${customers.filter((c) => c.type === "B2B").length} business accounts`} icon="users" />
             <KpiCard label="Low / out of stock" value={String(low.length).padStart(2, "0")} hint="Below threshold" icon="alert-circle" />

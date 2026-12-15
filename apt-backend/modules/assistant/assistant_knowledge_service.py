@@ -14,6 +14,7 @@ from typing import Any, Protocol
 from sqlalchemy.orm import Session
 
 from config import AppConfig
+from clients.bedrock_client import BedrockClientFactory
 from clients.db_client import UnitOfWork
 from utils.id_util import new_id
 from schemas.support_schema import KnowledgeItem, KnowledgeSyncItem, KnowledgeSyncJob
@@ -85,14 +86,19 @@ class KnowledgeIndexer(Protocol):
 
 
 class LocalIndexer:
-    def index(self, session: Session, product_id: str, sku: str, fields: dict[str, Any], content_hash: str, job_id: str) -> None:
+    def _upsert(self, session: Session, product_id: str, sku: str, fields: dict[str, Any], content_hash: str, job_id: str, embedding: list[float] | None) -> None:
         repo = AssistantRepo(session)
         item = repo.get_knowledge_item(product_id)
         if item is None:
-            repo.add_knowledge_item(KnowledgeItem(product_id=product_id, sku=sku, fields=fields, content_hash=content_hash, sync_job_id=job_id))
+            repo.add_knowledge_item(KnowledgeItem(product_id=product_id, sku=sku, fields=fields, embedding=embedding, content_hash=content_hash, sync_job_id=job_id))
         else:
             item.sku, item.fields, item.content_hash, item.sync_job_id, item.indexed_at = sku, fields, content_hash, job_id, utcnow()
+            if embedding is not None:
+                item.embedding = embedding
             repo.flush()
+
+    def index(self, session: Session, product_id: str, sku: str, fields: dict[str, Any], content_hash: str, job_id: str) -> None:
+        self._upsert(session, product_id, sku, fields, content_hash, job_id, None)
 
     def remove(self, session: Session, product_id: str) -> None:
         repo = AssistantRepo(session)
@@ -101,8 +107,34 @@ class LocalIndexer:
             repo.delete_knowledge_item(item)
 
 
+def embedding_text(sku: str, fields: dict[str, Any]) -> str:
+    """Canonical descriptive product text embedded by Titan Embeddings V2 (no price or stock)."""
+    categories = " > ".join(fields.get("category") or [])
+    specs = "; ".join(f"{spec['label']}: {spec['value']}" for spec in (fields.get("specs") or []) if spec.get("label") and spec.get("value"))
+    parts = [
+        f"Name: {fields.get('name', '')}",
+        f"Brand: {fields.get('brand', '')}",
+        f"SKU: {sku}",
+        f"Model: {fields.get('model', '')}" if fields.get("model") else "",
+        f"Category: {categories}" if categories else "",
+        f"Use case: {fields.get('useCase', '')}" if fields.get("useCase") else "",
+        f"Description: {fields.get('description', '')}" if fields.get("description") else "",
+        f"Specifications: {specs}" if specs else "",
+    ]
+    return "\n".join(p for p in parts if p)
+
+
+class PgVectorIndexer(LocalIndexer):
+    """Stores product knowledge in PostgreSQL with a 1024-dim Titan V2 embedding in `knowledge_items.embedding`."""
+
+    def index(self, session: Session, product_id: str, sku: str, fields: dict[str, Any], content_hash: str, job_id: str) -> None:
+        cfg = AppConfig.get()
+        vector = BedrockClientFactory.create().embed(embedding_text(sku, fields), dimensions=cfg.bedrock_embed_dimensions)
+        self._upsert(session, product_id, sku, fields, content_hash, job_id, vector)
+
+
 class KnowledgeIndexerFactory:
-    _registry = {"local": lambda: LocalIndexer()}
+    _registry = {"local": lambda: LocalIndexer(), "pgvector": lambda: PgVectorIndexer()}
 
     @classmethod
     def create(cls) -> KnowledgeIndexer:

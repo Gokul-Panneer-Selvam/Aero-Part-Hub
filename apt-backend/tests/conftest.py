@@ -51,9 +51,11 @@ def app(database_url):
 
     reset_hasher()
     reset_rate_limits()
+    from clients.bedrock_client import BedrockClientFactory
     from clients.cache_client import reset_cache
     from clients.storage_client import set_storage
 
+    BedrockClientFactory.reset()
     reset_cache()
     set_storage(None)
     EmailChannelFactory.reset()

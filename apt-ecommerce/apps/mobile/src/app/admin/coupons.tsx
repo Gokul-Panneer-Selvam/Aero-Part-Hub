@@ -5,7 +5,7 @@ import { colors } from "@aeroparthub/design-tokens";
 import { useUiStore } from "@aeroparthub/store";
 import type { Coupon, DiscountKind } from "@aeroparthub/types";
 import { formatMoney } from "@aeroparthub/utils";
-import { AdminCard, AdminHeading, AdminInput, AdminScroll, Chips, Field, ListRow, MiniButton } from "@/components/admin-chrome";
+import { AdminCard, AdminHeading, AdminInput, AdminScroll, AdminSearch, Chips, Field, ListRow, MiniButton } from "@/components/admin-chrome";
 import { Text } from "@/components/text";
 import { Button, Empty, Pill } from "@/components/ui";
 
@@ -16,6 +16,9 @@ export default function AdminCoupons() {
   const { data: coupons = [], isLoading } = useCoupons();
   const save = useSaveCoupon();
   const [form, setForm] = useState<{ id?: string; code: string; kind: DiscountKind; value: string; minOrder: string; limit: string; expires: string; active: boolean } | null>(null);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const rows = q ? coupons.filter((c) => c.code.toLowerCase().includes(q)) : coupons;
 
   const open = (c?: Coupon) => setForm(c ? { id: c.id, code: c.code, kind: c.kind, value: String(c.value), minOrder: String(c.minOrder), limit: String(c.usageLimit), expires: c.expires, active: c.active } : { code: "", kind: "percent", value: "10", minOrder: "2000", limit: "500", expires: "", active: true });
   const persist = (c: Omit<Coupon, "id" | "used"> & { id?: string }, message: string) => save.mutate(c, { onSuccess: () => { setForm(null); showToast(message); }, onError: (e) => showToast(e.message) });
@@ -44,9 +47,10 @@ export default function AdminCoupons() {
           <View style={{ flexDirection: "row", gap: 10 }}><Button label={form.id ? "Save coupon" : "Create coupon"} icon="check" onPress={submit} style={{ flex: 1 }} /><Button label="Cancel" variant="ghost" onPress={() => setForm(null)} /></View>
         </AdminCard>
       )}
-      <AdminCard title="All coupons" subtitle={`${coupons.length} codes`} flush>
-        {isLoading ? <View style={{ padding: 14 }}><Empty icon="loader" title="Loading coupons…" /></View> : coupons.map((c, i) => (
-          <ListRow key={c.id} last={i === coupons.length - 1}>
+      <AdminSearch value={query} onChangeText={setQuery} placeholder="Search coupon code…" />
+      <AdminCard title="All coupons" subtitle={`${rows.length} codes`} flush>
+        {isLoading ? <View style={{ padding: 14 }}><Empty icon="loader" title="Loading coupons…" /></View> : rows.map((c, i) => (
+          <ListRow key={c.id} last={i === rows.length - 1}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}><Text style={{ fontWeight: "700", color: colors.ink }}>{c.code}</Text><Pill>{c.active ? "Active" : "Inactive"}</Pill></View>
             <Text style={{ fontSize: 12, color: colors.ink }}>{off(c.kind, c.value)} · min {formatMoney(c.minOrder)}</Text>
             <Text style={{ fontSize: 11, color: colors.muted }}>Used {c.used} / {c.usageLimit} · expires {c.expires}</Text>

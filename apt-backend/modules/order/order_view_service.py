@@ -27,7 +27,12 @@ class OrderViews:
     def shipment(self, sh: Shipment, *, staff: bool = False) -> dict[str, Any]:
         events = self.repo.shipment_events(sh.id)
         return {
-            "id": sh.id, "kind": sh.kind, "carrier": sh.carrier, "awb": sh.awb, "trackingUrl": sh.tracking_url, "status": sh.status, "createdAt": sh.created_at,
+            "id": sh.id, "kind": sh.kind, "carrier": sh.carrier, "carrierName": sh.carrier_name or sh.carrier,
+            "awb": sh.awb, "trackingUrl": sh.tracking_url,
+            "dispatchDate": sh.dispatch_date.isoformat() if sh.dispatch_date else None,
+            "expectedDeliveryDate": sh.expected_delivery_date.isoformat() if sh.expected_delivery_date else None,
+            "status": sh.status, "createdAt": sh.created_at,
+            **({"remarks": sh.remarks, "lastNotifiedAt": sh.last_notified_at} if staff else {}),
             # event notes are internal: only staff receive them
             "events": [{"status": e.status, "location": e.location, "at": e.occurred_at, "source": e.source, **({"note": e.note} if staff else {})} for e in events],
         }
@@ -37,7 +42,15 @@ class OrderViews:
 
     def _tracking_summary(self, order_ids: list[str]) -> dict[str, dict]:
         rows = self.repo.forward_shipments_for(order_ids)
-        return {r.order_id: {"carrier": r.carrier, "awb": r.awb, "status": r.status, "trackingUrl": r.tracking_url} for r in rows}
+        return {
+            r.order_id: {
+                "carrier": r.carrier, "carrierName": r.carrier_name or r.carrier, "awb": r.awb,
+                "status": r.status, "trackingUrl": r.tracking_url,
+                "dispatchDate": r.dispatch_date.isoformat() if r.dispatch_date else None,
+                "expectedDeliveryDate": r.expected_delivery_date.isoformat() if r.expected_delivery_date else None,
+            }
+            for r in rows
+        }
 
     def tracking(self, order: Order) -> MyTrackingOut:
         forward = self.shipments(order.id, "forward")

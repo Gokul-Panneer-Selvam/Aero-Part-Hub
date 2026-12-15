@@ -9,12 +9,6 @@ from dto.base_dto import CamelModel
 
 
 # ───────────── generated response models ─────────────
-class CarrierWebhookOut(CamelModel):
-    received: int
-    recorded: int
-    unknown: int
-
-
 class CartDeliveryCheckOut(CamelModel):
     postal_code: str
     serviceable: bool

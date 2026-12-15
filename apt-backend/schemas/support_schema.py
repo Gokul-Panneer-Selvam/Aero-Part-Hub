@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import UserDefinedType
 
 from schemas.base_schema import Base
 from schemas.catalogue_schema import TZ
@@ -95,16 +97,53 @@ class TicketNote(Base):
     __table_args__ = (Index("ix_ticket_notes_ticket", "ticket_id", "created_at"),)
 
 
+class Vector(UserDefinedType):
+    """PostgreSQL `pgvector` column (`vector(dim)`) without requiring an external Python package."""
+
+    cache_ok = True
+
+    def __init__(self, dim: int = 1024) -> None:
+        self.dim = dim
+
+    def get_col_spec(self, **kw: Any) -> str:
+        return f"vector({self.dim})"
+
+    def bind_processor(self, dialect: Any):
+        def process(value: Any) -> str | None:
+            if value is None or isinstance(value, str):
+                return value
+            return "[" + ",".join(f"{float(x):.8g}" for x in value) + "]"
+
+        return process
+
+    def result_processor(self, dialect: Any, coltype: Any):
+        def process(value: Any) -> Any:
+            if value is None or isinstance(value, list):
+                return value
+            s = str(value).strip()
+            if s.startswith("[") and s.endswith("]"):
+                inner = s[1:-1].strip()
+                return [float(x) for x in inner.split(",")] if inner else []
+            return value
+
+        return process
+
+
 class KnowledgeItem(Base):
-    """The assistant's snapshot of one saleable product: descriptive facts only. Price and stock are always read live."""
+    """The assistant's snapshot of one saleable product: descriptive facts + optional 1024-dim embedding. Price and stock are always read live."""
 
     __tablename__ = "knowledge_items"
     product_id: Mapped[str] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), primary_key=True)
     sku: Mapped[str] = mapped_column(Text, nullable=False)
     fields: Mapped[dict] = mapped_column(JSONB, nullable=False)  # name, brand, category, useCase, description, model, specs
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(1024), nullable=True)
     content_hash: Mapped[str] = mapped_column(Text, nullable=False)
     sync_job_id: Mapped[str | None] = mapped_column(Text)
     indexed_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_knowledge_items_embedding_hnsw", "embedding", postgresql_using="hnsw", postgresql_ops={"embedding": "vector_cosine_ops"}),
+    )
 
 
 class KnowledgeSyncJob(Base):

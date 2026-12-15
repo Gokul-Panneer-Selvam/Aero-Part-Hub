@@ -128,16 +128,49 @@ export type UserProfile = {
 
 /* ───────────── Orders ───────────── */
 
+export type ManualCourierOption =
+  | "DTDC"
+  | "Delhivery"
+  | "Blue Dart"
+  | "ST Courier"
+  | "Professional Couriers"
+  | "India Post"
+  | "Other Courier";
+
+export type ManualShipmentRecord = {
+  id?: string;
+  courierCompany: string;
+  awb: string;
+  trackingUrl?: string;
+  dispatchDate?: string;
+  expectedDeliveryDate?: string;
+  remarks?: string;
+  notifiedAt?: string;
+  notificationEmailPreview?: string;
+};
+
+export type ManualShipmentInput = {
+  courierCompany: ManualCourierOption | string;
+  customCourierName?: string;
+  awb: string;
+  trackingUrl?: string;
+  dispatchDate: string;
+  expectedDeliveryDate: string;
+  remarks?: string;
+};
+
 export type PaymentAttempt = { method: string; status: string; reference: string; amount: number; at: string };
 export type StoreOrder = {
   id: string;
   customer: string;
+  customerEmail?: string;
   date: string;
   total: number;
   status: string;
   payment: string;
   item: string;
   track: string;
+  shipment?: ManualShipmentRecord | null;
   paymentAttempts?: PaymentAttempt[];
 };
 export type OrderLine = { key: string; quantity: number; name: string; product: Product | null };

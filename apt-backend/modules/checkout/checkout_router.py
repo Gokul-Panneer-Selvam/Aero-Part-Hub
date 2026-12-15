@@ -16,7 +16,7 @@ from modules.user.user_service import AccountService
 from modules.checkout.checkout_repo import CheckoutRepo
 from modules.checkout.checkout_cart_service import CartService
 from modules.checkout.checkout_service import CheckoutService, read_preview
-from clients.shipping_client import ShippingCarrierFactory
+from clients.shipping_client import get_rate_card
 from modules.shipping.shipping_service import serviceability_view
 from utils.route_util import TypedRoute
 from modules.checkout.checkout_dto import CartOut, CheckoutPreviewOut, GetOfferOut, PlaceOrderOut, ServiceabilityOut
@@ -176,7 +176,7 @@ def move_to_cart(product_id: str, uow: UnitOfWork = Depends(get_uow), me: Custom
 # ───────────── checkout ─────────────
 @router.post("/checkout/serviceability", tags=["Checkout"], summary="Can we deliver to this PIN code, and how long does it take?", dependencies=[Depends(rate_limit("serviceability", 60, 60))], response_model=ServiceabilityOut)
 def serviceability(dto: ServiceabilityIn, uow: UnitOfWork = Depends(get_uow)):
-    r = ShippingCarrierFactory.create(uow.session).check_serviceability(dto.postal_code)
+    r = get_rate_card(uow.session).check_serviceability(dto.postal_code)
     return _json(serviceability_view(r))
 
 

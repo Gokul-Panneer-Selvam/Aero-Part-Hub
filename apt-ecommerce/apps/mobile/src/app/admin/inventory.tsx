@@ -6,7 +6,7 @@ import { colors, radii, spacing } from "@aeroparthub/design-tokens";
 import { useUiStore } from "@aeroparthub/store";
 import type { Product } from "@aeroparthub/types";
 import { stockState } from "@aeroparthub/utils";
-import { AdminCard, AdminHeading, AdminScroll, Field, ListRow, MiniStat } from "@/components/admin-chrome";
+import { AdminCard, AdminHeading, AdminScroll, AdminSearch, Field, ListRow, MiniStat } from "@/components/admin-chrome";
 import { Text, TextInput } from "@/components/text";
 import { Button, Empty, Pill } from "@/components/ui";
 
@@ -17,7 +17,10 @@ export default function AdminInventory() {
   const [editing, setEditing] = useState<Product | null>(null);
   const [stock, setStock] = useState("");
   const [threshold, setThreshold] = useState("");
+  const [query, setQuery] = useState("");
 
+  const q = query.trim().toLowerCase();
+  const visible = q ? products.filter((p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)) : products;
   const states = products.map((p) => stockState(p.stock, p.threshold));
   const count = (s: string) => states.filter((x) => x === s).length;
   const lowest = products.filter((p) => stockState(p.stock, p.threshold) !== "Available").sort((a, b) => a.stock - b.stock)[0];
@@ -35,12 +38,13 @@ export default function AdminInventory() {
         <MiniStat label="Available" value={`${count("Available")} SKUs`} /><MiniStat label="Low stock" value={`${count("Low stock")} SKUs`} />
         <MiniStat label="Out of stock" value={`${count("Out of stock")} SKUs`} /><MiniStat label="Total units" value={String(products.reduce((s, p) => s + p.stock, 0))} />
       </View>
+      <AdminSearch value={query} onChangeText={setQuery} placeholder="Search SKU or product name…" />
       {lowest && (
         <View style={styles.notice}><Feather name="bell" size={15} color={colors.violet} /><Text style={{ flex: 1, fontSize: 12, color: colors.plum, lineHeight: 18 }}>Low-stock alert: <Text style={{ fontWeight: "700" }}>{lowest.name}</Text> has {lowest.stock} in stock, threshold {lowest.threshold}.</Text></View>
       )}
-      <AdminCard title="Stock levels" subtitle="Adjust counts or thresholds. Changes apply to the storefront." flush>
-        {isLoading ? <View style={{ padding: 14 }}><Empty icon="loader" title="Loading stock…" /></View> : products.map((p, i) => (
-          <ListRow key={p.id} last={i === products.length - 1}>
+      <AdminCard title="Stock levels" subtitle={`${visible.length} SKUs · adjust counts or thresholds`} flush>
+        {isLoading ? <View style={{ padding: 14 }}><Empty icon="loader" title="Loading stock…" /></View> : visible.map((p, i) => (
+          <ListRow key={p.id} last={i === visible.length - 1}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
               <View style={{ flex: 1 }}><Text style={{ fontWeight: "700", color: colors.ink, fontSize: 13 }} numberOfLines={2}>{p.name}</Text><Text style={{ fontSize: 11, color: colors.muted }}>{p.sku} · threshold {p.threshold}</Text></View>
               <Pill>{stockState(p.stock, p.threshold)}</Pill>

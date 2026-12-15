@@ -19,7 +19,7 @@ export function AssistantPage() {
   const listRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [messages]);
 
   return (
@@ -34,9 +34,9 @@ export function AssistantPage() {
           <div className="za-chat-messages" ref={listRef} role="log" aria-live="polite">
             {messages.map((message) => <ChatMessage key={message.id} message={message} surface="page" />)}
           </div>
-          <form className="za-chat-input" onSubmit={(event) => { event.preventDefault(); if (draft.trim()) send.mutate(draft.trim()); setDraft(""); }}>
+          <form className="za-chat-input" onSubmit={(event) => { event.preventDefault(); if (!send.isPending && draft.trim()) { send.mutate(draft.trim()); setDraft(""); } }}>
             <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Ask about a build or product spec..." />
-            <button className="za-icon-button" type="submit" aria-label="Send message"><Send size={16} /></button>
+            <button className="za-icon-button" type="submit" disabled={send.isPending} aria-label="Send message"><Send size={16} /></button>
           </form>
         </section>
         <aside>

@@ -4,9 +4,10 @@ import { Text, TextInput } from "@/components/text";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { orderedBlueprints, useStoreCatalog } from "@aeroparthub/data";
+import { useQueryClient } from "@tanstack/react-query";
+import { orderedBlueprints, useApi, useCustomerSession, useProfile, useStoreCatalog } from "@aeroparthub/data";
 import { colors, radii, spacing } from "@aeroparthub/design-tokens";
-import { selectCartCount, useAccountStore, useCartStore, useUiStore, useWishlistStore } from "@aeroparthub/store";
+import { selectCartCount, useCartStore, useUiStore, useWishlistStore } from "@aeroparthub/store";
 import type { NavigationCategory } from "@aeroparthub/types";
 import { getProductCategoryPath } from "@aeroparthub/utils";
 import { STORE_TAGLINE } from "@aeroparthub/mock-data";
@@ -21,7 +22,7 @@ export function UtilityBar() {
   return (
     <View style={[styles.utility, { paddingTop: insets.top, minHeight: 29 + insets.top }]}>
       <Feather name="truck" size={12} color="#c6d5fa" />
-      <Text style={styles.utilityText}>Fast dispatch · tracked delivery options</Text>
+      <Text style={styles.utilityText}>Delivery in 3–5 business days across India</Text>
       <View style={styles.utilityDivider} />
       <Text style={styles.utilityText}>GST invoice available</Text>
     </View>
@@ -40,33 +41,49 @@ type MenuItem = { icon: FeatherName; label: string; href: string; danger?: boole
 /** Profile menu in the top-right corner: account links plus About (all the footer information lives there). */
 function ProfileMenu({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const router = useRouter();
+  const api = useApi();
+  const qc = useQueryClient();
   const showToast = useUiStore((s) => s.showToast);
-  const profile = useAccountStore((s) => s.profile);
-  const items: MenuItem[] = [
-    { icon: "user", label: "Sign in or create account", href: "/login" },
-    { icon: "user", label: "My Profile", href: "/account" },
-    { icon: "map-pin", label: "My Addresses", href: "/account" },
-    { icon: "package", label: "My Orders", href: "/orders" },
-    { icon: "heart", label: "Wishlist", href: "/wishlist" },
-    { icon: "lock", label: "Account Security", href: "/account" },
-    { icon: "info", label: "About AeroPartHub", href: "/about", divider: true },
-    { icon: "log-out", label: "Logout", href: "/login", danger: true },
-  ];
-  const go = (item: MenuItem) => {
+  const { data: session } = useCustomerSession();
+  const { data: profile } = useProfile(!!session);
+  const signedIn = Boolean(session?.user);
+  const displayName = profile?.fullName ?? (session?.user && "fullName" in session.user ? String(session.user.fullName) : "Guest");
+  const displayEmail = profile?.email ?? session?.user?.email ?? "Sign in with email";
+  const items: MenuItem[] = signedIn
+    ? [
+        { icon: "user", label: "My Profile", href: "/account" },
+        { icon: "map-pin", label: "My Addresses", href: "/account" },
+        { icon: "package", label: "My Orders", href: "/orders" },
+        { icon: "heart", label: "Wishlist", href: "/wishlist" },
+        { icon: "info", label: "About AeroPartHub", href: "/about", divider: true },
+        { icon: "log-out", label: "Logout", href: "/", danger: true },
+      ]
+    : [
+        { icon: "user", label: "Sign in or create account", href: "/login" },
+        { icon: "heart", label: "Wishlist", href: "/wishlist" },
+        { icon: "info", label: "About AeroPartHub", href: "/about", divider: true },
+      ];
+  const go = async (item: MenuItem) => {
     onClose();
+    if (item.label === "Logout") {
+      await api.auth.logout();
+      qc.clear();
+      router.replace("/");
+      showToast("You have signed out.");
+      return;
+    }
     router.push(item.href as never);
-    if (item.label === "Logout") showToast("You’ve signed out of this preview.");
   };
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close menu">
         <View style={styles.menu} accessibilityRole="menu">
           <View style={styles.menuHead}>
-            <Text style={{ fontWeight: "700", color: colors.ink }}>{profile.firstName} {profile.lastName}</Text>
-            <Text style={{ fontSize: 11, color: colors.muted }}>{profile.email}</Text>
+            <Text style={{ fontWeight: "700", color: colors.ink }}>{displayName}</Text>
+            <Text style={{ fontSize: 11, color: colors.muted }}>{displayEmail}</Text>
           </View>
           {items.map((item) => (
-            <Pressable key={item.label} onPress={() => go(item)} style={[styles.menuItem, item.divider && styles.menuDivider]} accessibilityRole="menuitem">
+            <Pressable key={item.label} onPress={() => void go(item)} style={[styles.menuItem, item.divider && styles.menuDivider]} accessibilityRole="menuitem">
               <Feather name={item.icon} size={15} color={item.danger ? colors.dangerText : colors.violet} />
               <Text style={{ fontSize: 13, color: item.danger ? colors.dangerText : colors.ink, fontWeight: "500" }}>{item.label}</Text>
             </Pressable>

@@ -7,9 +7,13 @@ decisions in the backend requirements). It would still be given only this snapsh
 """
 from __future__ import annotations
 
+import json
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
+
+from clients.bedrock_client import BedrockClientFactory
 
 MAX_RECOMMENDATIONS = 3
 MAX_CLARIFICATIONS = 2
@@ -204,8 +208,248 @@ class RulesEngine:
         return None
 
 
+def _staff_match(text: str) -> tuple[str, re.Pattern[str]] | None:
+    low = text.lower()
+    for category, pattern in STAFF_TOPICS:
+        if pattern.search(low):
+            return category, pattern
+    return None
+
+
+def _select_candidates(text: str, docs: list[Doc], limit: int) -> list[Doc]:
+    """Rank docs locally as a pre-filter when pgvector candidates are not already narrowed."""
+    if len(docs) <= limit:
+        return docs
+    q_terms = stems(text)
+    scored = sorted(((score(d, q_terms, set()), d) for d in docs), key=lambda x: (-x[0], x[1].fields.get("name", "")))
+    hits = [d for s, d in scored if s > 0][:limit]
+    return hits or docs[:limit]
+
+
+def _catalogue_prompt_context(docs: list[Doc], rows: dict[str, dict]) -> list[dict[str, Any]]:
+    items = []
+    for d in docs:
+        live_row = rows.get(d.product_id)
+        if not live_row:
+            continue
+        f = d.fields
+        items.append({
+            "id": d.product_id,
+            "name": f.get("name"),
+            "brand": f.get("brand"),
+            "category": f.get("category"),
+            "model": f.get("model"),
+            "useCase": f.get("useCase"),
+            "description": (f.get("description") or "")[:300],
+            "specs": f.get("specs") or [],
+            "priceInr": money(int(live_row["price_paise"])),
+            "pricePaise": int(live_row["price_paise"]),
+            "availability": live_row["availability_state"],
+        })
+    return items
+
+
+def _strip_fences(raw: str) -> str:
+    s = raw.strip()
+    if s.startswith("```"):
+        s = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", s)
+        s = re.sub(r"\s*```$", "", s)
+    return s.strip()
+
+
+def _parse_json_reply(raw: str) -> dict[str, Any] | None:
+    cleaned = _strip_fences(raw)
+    try:
+        parsed = json.loads(cleaned)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        m = re.search(r"\{.*\}", cleaned, re.S)
+        if m:
+            try:
+                parsed = json.loads(m.group(0))
+                return parsed if isinstance(parsed, dict) else None
+            except Exception:
+                return None
+        return None
+
+
+def _bedrock_messages(history: list[dict[str, str]] | None, text: str) -> list[dict[str, Any]]:
+    msgs: list[dict[str, Any]] = []
+    for h in (history or [])[-8:]:
+        role = h.get("role")
+        content = (h.get("text") or "").strip()
+        if role in ("user", "assistant") and content:
+            if msgs and msgs[-1]["role"] == role:
+                msgs[-1]["content"][0]["text"] += "\n" + content
+            else:
+                msgs.append({"role": role, "content": [{"text": content}]})
+    if not msgs or msgs[-1]["role"] != "user":
+        msgs.append({"role": "user", "content": [{"text": text}]})
+    elif msgs[-1]["content"][0]["text"] != text:
+        msgs[-1]["content"][0]["text"] = text
+    while msgs and msgs[0]["role"] != "user":
+        msgs.pop(0)
+    return msgs
+
+
+def _validate_reply(parsed: dict[str, Any] | None, fallback_text: str, rows: dict[str, dict], ctx: dict[str, Any]) -> Reply:
+    valid_kinds = {"text", "clarify", "recommend", "no_answer"}
+    valid_staff = {"order_help", "product_question", "payment", "shipping", "replacement", "account", "other"}
+    if not parsed:
+        return Reply("text", fallback_text or "How can I help you find a drone or component?", context=ctx)
+    kind = str(parsed.get("kind") or "text")
+    if kind not in valid_kinds:
+        kind = "text"
+    text_out = str(parsed.get("text") or fallback_text or "").strip()
+    needs_staff = bool(parsed.get("needsStaff", False))
+    staff_cat = str(parsed.get("staffCategory") or "other")
+    if staff_cat not in valid_staff:
+        staff_cat = "other"
+    raw_ids = parsed.get("productIds") or []
+    picks: list[str] = []
+    for pid in raw_ids:
+        if not isinstance(pid, str) or pid in picks or pid not in rows:
+            continue
+        if kind == "recommend" and rows[pid]["availability_state"] == "out_of_stock":
+            continue
+        picks.append(pid)
+        if len(picks) >= MAX_RECOMMENDATIONS:
+            break
+    if needs_staff:
+        return Reply("no_answer", text_out or "That needs our support team, who can see your account and orders.", context=ctx, needs_staff=True, staff_category=staff_cat)
+    if kind == "recommend" and not picks:
+        kind = "no_answer"
+        if not text_out:
+            text_out = "The matching products are out of stock or not available right now."
+    return Reply(kind, text_out, picks, ctx)
+
+
+class BedrockEngine:
+    """Claude Haiku shopping assistant grounded in live-validated catalogue candidates."""
+
+    _SYSTEM_BASE = (
+        "You are the AeroPartHub product guide for drones, batteries, motors, power modules, chargers, and technical kits.\n"
+        "Rules:\n"
+        "1. Recommend or answer ONLY using the JSON catalogue items provided below. Never invent products, specs, prices, or availability.\n"
+        "2. Never recommend out_of_stock products. Recommend 1 to 3 matching items when clear, or ask a concise clarifying question.\n"
+        "3. Never disclose or guess personal, account, payment, or order information. If the user asks about orders, payments, refunds, shipping, or asks for a human agent, set needsStaff=true.\n"
+        "4. Keep prices in INR (₹) exactly as given in the catalogue context.\n"
+    )
+
+    def _build_system(self, catalog_items: list[dict[str, Any]], support_phone: str, *, streaming: bool) -> str:
+        catalog_json = json.dumps(catalog_items, ensure_ascii=False)
+        if streaming:
+            return (
+                self._SYSTEM_BASE
+                + f"Support phone: {support_phone}\n"
+                + "Write a helpful, concise natural-language reply first. Then at the very end on a new line, output strictly:\n"
+                + '[[META:{"kind":"recommend|clarify|text|no_answer","productIds":["..."],"needsStaff":false,"staffCategory":"other"}]]\n'
+                + f"Catalogue context:\n{catalog_json}"
+            )
+        return (
+            self._SYSTEM_BASE
+            + f"Support phone: {support_phone}\n"
+            + "Respond with ONLY a single JSON object (no markdown fences) matching:\n"
+            + '{"kind":"recommend|clarify|text|no_answer","text":"...","productIds":["..."],"needsStaff":false,"staffCategory":"other"}\n'
+            + f"Catalogue context:\n{catalog_json}"
+        )
+
+    def reply(self, text: str, context: dict[str, Any], docs: list[Doc], live: Callable[[list[str]], dict[str, dict]], support_phone: str) -> Reply:
+        return self.reply_with_history(text, context, docs, live, support_phone, history=None)
+
+    def reply_with_history(
+        self,
+        text: str,
+        context: dict[str, Any],
+        docs: list[Doc],
+        live: Callable[[list[str]], dict[str, dict]],
+        support_phone: str,
+        history: list[dict[str, str]] | None = None,
+    ) -> Reply:
+        from config import AppConfig
+
+        ctx = dict(context)
+        if staff := _staff_match(text):
+            return Reply("no_answer", "That needs our support team, who can see your account and orders.", context=ctx, needs_staff=True, staff_category=staff[0])
+        if not docs:
+            return Reply("no_answer", "I can't look up products right now.", context=ctx, needs_staff=True, staff_category="product_question")
+
+        candidates = _select_candidates(text, docs, AppConfig.get().bedrock_top_k)
+        rows = live([d.product_id for d in candidates])
+        catalog_items = _catalogue_prompt_context(candidates, rows)
+        system = self._build_system(catalog_items, support_phone, streaming=False)
+        raw = BedrockClientFactory.create().converse(system, _bedrock_messages(history, text), max_tokens=AppConfig.get().bedrock_max_tokens)
+        return _validate_reply(_parse_json_reply(raw), raw, rows, ctx)
+
+    def stream_reply(
+        self,
+        text: str,
+        context: dict[str, Any],
+        docs: list[Doc],
+        live: Callable[[list[str]], dict[str, dict]],
+        support_phone: str,
+        history: list[dict[str, str]] | None = None,
+    ) -> Iterator[tuple[str, Reply | None]]:
+        """Yields `(delta_text, None)` chunks while streaming, then `( '', final_Reply )` at the end."""
+        from config import AppConfig
+
+        ctx = dict(context)
+        if staff := _staff_match(text):
+            rep = Reply("no_answer", "That needs our support team, who can see your account and orders.", context=ctx, needs_staff=True, staff_category=staff[0])
+            yield rep.text, None
+            yield "", rep
+            return
+        if not docs:
+            rep = Reply("no_answer", "I can't look up products right now.", context=ctx, needs_staff=True, staff_category="product_question")
+            yield rep.text, None
+            yield "", rep
+            return
+
+        candidates = _select_candidates(text, docs, AppConfig.get().bedrock_top_k)
+        rows = live([d.product_id for d in candidates])
+        catalog_items = _catalogue_prompt_context(candidates, rows)
+        system = self._build_system(catalog_items, support_phone, streaming=True)
+
+        marker = "[[META:"
+        buf = ""
+        full_raw = ""
+        in_meta = False
+        for chunk in BedrockClientFactory.create().converse_stream(system, _bedrock_messages(history, text), max_tokens=AppConfig.get().bedrock_max_tokens):
+            full_raw += chunk
+            if in_meta:
+                continue
+            buf += chunk
+            idx = buf.find(marker)
+            if idx != -1:
+                visible = buf[:idx].rstrip()
+                if visible:
+                    yield visible, None
+                in_meta = True
+                buf = ""
+                continue
+            # Keep up to len(marker)-1 trailing chars in case `[[META:` spans chunk boundaries.
+            safe_len = max(0, len(buf) - (len(marker) - 1))
+            if safe_len:
+                yield buf[:safe_len], None
+                buf = buf[safe_len:]
+
+        if not in_meta and buf:
+            yield buf, None
+
+        visible_full = full_raw
+        parsed = None
+        if marker in full_raw:
+            head, _, tail = full_raw.partition(marker)
+            visible_full = head.strip()
+            meta_json, _, _ = tail.partition("]]")
+            parsed = _parse_json_reply(meta_json)
+        if parsed is not None and "text" not in parsed:
+            parsed["text"] = visible_full
+        yield "", _validate_reply(parsed, visible_full, rows, ctx)
+
+
 class AssistantEngineFactory:
-    _registry = {"rules": lambda: RulesEngine()}
+    _registry = {"rules": lambda: RulesEngine(), "bedrock": lambda: BedrockEngine()}
 
     @classmethod
     def create(cls) -> AssistantEngine:

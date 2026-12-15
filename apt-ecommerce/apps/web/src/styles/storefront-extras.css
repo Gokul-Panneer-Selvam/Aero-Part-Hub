@@ -57,8 +57,10 @@
   .za-cart-filter-summary { flex-direction: column; gap: 4px; }
   .za-cart-filter-summary small { text-align: left; line-height: 1.45; }
 }
-.za.za-storefront-mode .za-brand { flex-direction: column; align-items: flex-start; gap: 0; }
-.za .za-store-tagline { display: block; color: var(--plum); font-size: 10px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.za.za-storefront-mode .za-brand { width: max-content; min-width: 0; max-width: 100%; justify-self: start; flex-direction: column; align-items: center; gap: 1px; text-align: center; }
+.za.za-storefront-mode .za-logo { max-width: 100%; }
+.za.za-storefront-mode .za-logo img { max-width: 100%; object-position: center; }
+.za .za-store-tagline { display: block; color: var(--plum); font-size: 10px; font-weight: 600; line-height: 1.3; text-align: center; white-space: nowrap; }
 .za .za-header-category-image { width: 27px; height: 27px; flex: none; object-fit: contain; margin-right: 6px; padding: 2px; border-radius: 5px; background: #f4f6fa; }
 .za .za-download-section { display: grid; gap: 8px; margin-top: 12px; }
 .za .za-download-badges { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -74,11 +76,13 @@
 .za .za-deal-hero::before { background-image: linear-gradient(90deg, #0b1f5c 0%, #0c0721cc 37%, transparent 100%), url("/images/aeroparthub-hero.jpg"); }
 .za .za-phone-campaign::after { background-image: url("/images/aeroparthub-hero.jpg"); }
 @media (max-width: 850px) {
-  .za.za-storefront-mode .za-brand { width: 190px; min-width: 190px; }
+  .za.za-storefront-mode .za-brand { width: max-content; min-width: 0; }
+  .za.za-storefront-mode .za-logo { height: 38px; }
   .za .za-store-tagline { font-size: 9px; }
 }
 @media (max-width: 650px) {
-  .za.za-storefront-mode .za-brand { width: 157px; min-width: 157px; }
+  .za.za-storefront-mode .za-brand { width: max-content; min-width: 0; }
+  .za.za-storefront-mode .za-logo { height: 34px; }
   .za .za-store-tagline { font-size: 8px; }
   .za .za-header-category-image { width: 23px; height: 23px; margin-right: 4px; }
   .za .za-download-badges { flex-direction: row; }

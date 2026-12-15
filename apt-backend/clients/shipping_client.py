@@ -1,24 +1,19 @@
-"""Shipping behind a carrier interface (Factory + Strategy): rates, serviceability, booking and tracking.
+"""Local shipping rate-card calculation and serviceability rules (weight slabs, pincode zones, ETA).
 
-`RateCardCarrier` is the owner-configurable default: weight slabs, pincode zones and a blocklist stored in `site_settings`. It cannot
-book parcels or read tracking, so staff enter the courier and tracking number by hand (`supports_booking = False`).
-
-A courier with an API is one more adapter: implement the `ShippingCarrier` methods and register it with
-`ShippingCarrierFactory.register("<name>", ...)`; nothing else in the order flow changes.
+No external shipment-partner API integration is used: staff enter the courier name and tracking number manually.
 """
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Literal, Protocol
+from typing import Any
 
 from sqlalchemy.orm import Session
 
-from config import AppConfig
 from schemas.catalogue_schema import SiteSetting
 from utils.india_util import PIN_RE
-from clients.exceptions import CarrierBookingUnavailable, CarrierWebhookUnavailable, InvalidShippingSettings
+from clients.exceptions import InvalidShippingSettings
 
 SETTINGS_KEY = "shipping"
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -54,59 +49,12 @@ class ShippingQuote:
     reason: str | None = None
 
 
-TrackStatus = Literal["shipped", "in_transit", "out_for_delivery", "delivered", "exception", "rto"]
-
-
-@dataclass
-class TrackEvent:
-    """One carrier scan, already translated into our vocabulary by the adapter."""
-
-    awb: str
-    status: TrackStatus
-    occurred_at: datetime
-    location: str = ""
-    note: str = ""
-    event_id: str | None = None  # the carrier's own id when it has one; used to drop duplicates
-
-
 @dataclass
 class Parcel:
     weight_grams: int
     length_cm: int | None = None
     width_cm: int | None = None
     height_cm: int | None = None
-
-
-@dataclass
-class BookingRequest:
-    order_number: str
-    kind: Literal["forward", "reverse_pickup"]
-    address: dict[str, Any]  # delivery address (forward) or pickup address (reverse)
-    parcels: list[Parcel]
-    declared_value_paise: int
-
-
-@dataclass
-class Booking:
-    awb: str
-    tracking_url: str | None = None
-    label: bytes | None = None
-    label_content_type: str | None = None
-
-
-class ShippingCarrier(Protocol):
-    code: str
-    supports_booking: bool
-
-    def check_serviceability(self, postal_code: str) -> Serviceability: ...
-
-    def quote(self, *, weight_grams: int, postal_code: str, subtotal_paise: int) -> ShippingQuote: ...
-
-    def book(self, request: BookingRequest) -> Booking: ...
-
-    def track(self, awb: str) -> list[TrackEvent]: ...
-
-    def parse_webhook(self, raw_body: bytes) -> list[TrackEvent]: ...
 
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -186,7 +134,6 @@ class ShippingSettingsService:
 
 class RateCardCarrier:
     code = "ratecard"
-    supports_booking = False
 
     def __init__(self, settings: dict[str, Any]) -> None:
         self.cfg = settings
@@ -220,28 +167,6 @@ class RateCardCarrier:
         zone = next((z for z in self.cfg["zoneSurcharges"] if any(postal_code.strip().startswith(p) for p in z["prefixes"])), None)
         return ShippingQuote(self.code, True, base + (zone["extraPaise"] if zone else 0), False, svc.eta_min, svc.eta_max)
 
-    def book(self, request: BookingRequest) -> Booking:
-        raise CarrierBookingUnavailable()
 
-    def track(self, awb: str) -> list[TrackEvent]:
-        raise CarrierBookingUnavailable()
-
-    def parse_webhook(self, raw_body: bytes) -> list[TrackEvent]:
-        raise CarrierWebhookUnavailable()
-
-
-class ShippingCarrierFactory:
-    """Chooses the carrier from configuration. A live courier adapter is registered here."""
-
-    _registry = {"ratecard": lambda session: RateCardCarrier(ShippingSettingsService(session).get())}
-
-    @classmethod
-    def create(cls, session: Session) -> ShippingCarrier:
-        key = AppConfig.get().shipping_provider.lower()
-        if key not in cls._registry:
-            raise RuntimeError(f"Unknown SHIPPING_PROVIDER '{key}'. Available: {', '.join(cls._registry)}.")
-        return cls._registry[key](session)
-
-    @classmethod
-    def register(cls, key: str, creator) -> None:
-        cls._registry[key] = creator
+def get_rate_card(session: Session) -> RateCardCarrier:
+    return RateCardCarrier(ShippingSettingsService(session).get())

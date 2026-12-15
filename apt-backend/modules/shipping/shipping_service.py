@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from config import AppConfig
 from modules.catalogue import catalogue_repo as catalogue_queries
-from clients.shipping_client import Serviceability, ShippingCarrierFactory, ShippingSettingsService, chargeable_weight_grams, delivery_window
+from clients.shipping_client import Serviceability, ShippingSettingsService, chargeable_weight_grams, delivery_window, get_rate_card
 from utils.exceptions import InvalidQuantity, ProductNotFound
 
 
@@ -21,8 +21,8 @@ def serviceability_view(r: Serviceability) -> dict[str, Any]:
 
 
 def quote_view(session: Session, postal_code: str, weight_grams: int, subtotal_paise: int) -> dict[str, Any]:
-    """Serviceability plus the shipping charge for a given parcel weight and goods value (a courier quote, not a reservation)."""
-    carrier = ShippingCarrierFactory.create(session)
+    """Serviceability plus the shipping charge for a given parcel weight and goods value."""
+    carrier = get_rate_card(session)
     quote = carrier.quote(weight_grams=weight_grams, postal_code=postal_code, subtotal_paise=subtotal_paise)
     view = serviceability_view(carrier.check_serviceability(postal_code))
     view.update(shippingPaise=quote.paise if quote.serviceable else None, freeShipping=quote.free, weightGrams=weight_grams,

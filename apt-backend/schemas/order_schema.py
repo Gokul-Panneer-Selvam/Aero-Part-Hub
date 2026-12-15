@@ -1,9 +1,9 @@
 """M05 tables: order timeline and notes, invoices, shipments, replacement requests and their evidence photos."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, Integer, LargeBinary, Text, UniqueConstraint, func, text
+from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, Index, Integer, LargeBinary, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -70,8 +70,13 @@ class Shipment(Base):
     kind: Mapped[str] = mapped_column(Text, nullable=False, default="forward")  # forward | reverse_pickup
     replacement_id: Mapped[str | None] = mapped_column(Text)  # set for a reverse pickup
     carrier: Mapped[str] = mapped_column(Text, nullable=False)
+    carrier_name: Mapped[str | None] = mapped_column(Text)
     awb: Mapped[str] = mapped_column(Text, nullable=False)
     tracking_url: Mapped[str | None] = mapped_column(Text)
+    dispatch_date: Mapped[date | None] = mapped_column(Date)
+    expected_delivery_date: Mapped[date | None] = mapped_column(Date)
+    remarks: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    last_notified_at: Mapped[datetime | None] = mapped_column(TZ)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="shipped")
     packages: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     label: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)  # carrier label PDF, when the carrier supplies one

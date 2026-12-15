@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProductCard } from "@aeroparthub/types";
 import { useApi } from "./index";
 
-export type ChatLine = { id: string; role: "user" | "assistant" | "system"; text: string; products: ProductCard[] };
+export type ChatLine = { id: string; role: "user" | "assistant" | "system"; text: string; products: ProductCard[]; streaming?: boolean };
 type Chat = { id: string; status: string; lines: ChatLine[] };
 
 const KEY = ["assistant", "conversation"] as const;
@@ -26,15 +26,35 @@ export function useAssistantChat() {
   });
   const append = (lines: ChatLine[], status?: string) =>
     qc.setQueryData<Chat>(KEY, (cur) => (cur ? { ...cur, status: status ?? cur.status, lines: [...cur.lines, ...lines] } : cur));
+  const patchLine = (lineId: string, updater: (line: ChatLine) => ChatLine, status?: string) =>
+    qc.setQueryData<Chat>(KEY, (cur) =>
+      cur ? { ...cur, status: status ?? cur.status, lines: cur.lines.map((l) => (l.id === lineId ? updater(l) : l)) } : cur,
+    );
+  const removeLine = (lineId: string) =>
+    qc.setQueryData<Chat>(KEY, (cur) => (cur ? { ...cur, lines: cur.lines.filter((l) => l.id !== lineId) } : cur));
 
   const send = useMutation({
     mutationFn: async (text: string) => {
       const id = chat.data?.id;
       if (!id) throw new Error("The product guide is not available right now.");
-      append([{ id: `local-${Date.now()}`, role: "user", text, products: [] }]);
-      return shop.sendMessage(id, text);
+      const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const streamId = `stream-${stamp}`;
+      append([
+        { id: `local-${stamp}`, role: "user", text, products: [] },
+        { id: streamId, role: "assistant", text: "", products: [], streaming: true },
+      ]);
+      try {
+        const res = await shop.streamMessage(id, text, (delta) => {
+          patchLine(streamId, (line) => ({ ...line, text: line.text + delta }));
+        });
+        return { streamId, res };
+      } catch (err) {
+        removeLine(streamId);
+        throw err;
+      }
     },
-    onSuccess: (r) => append([toLine({ ...r.message, products: r.message.products })], r.conversationStatus),
+    onSuccess: ({ streamId, res }) =>
+      patchLine(streamId, () => toLine({ ...res.message, products: res.message.products }), res.conversationStatus),
     onError: () => append([{ id: `err-${Date.now()}`, role: "system", text: "Sorry, I could not answer that. Please try again.", products: [] }]),
   });
   const handoff = useMutation({

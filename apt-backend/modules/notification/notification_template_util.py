@@ -66,10 +66,26 @@ def render(template: str, params: dict) -> tuple[str, str, str]:
         items = "".join(f"\n  {i['quantity']} x {i['name']}" for i in params.get("items", []))
         eta = f"\nEstimated delivery: {params['delivery']}" if params.get("delivery") else ""
         text = f"Hi {name},\n\nThank you. We received your payment for order {params['orderNumber']}.\n\nItems:{items}\nTotal: {params['total']}{eta}\n\nTrack your order: {params['url']}"
-    elif template in ("order_shipped", "order_in_transit", "order_out_for_delivery", "order_delivered"):
-        headline = {"order_shipped": "has been shipped", "order_in_transit": "is in transit", "order_out_for_delivery": "is out for delivery", "order_delivered": "has been delivered"}[template]
+    elif template == "order_shipped":
+        order_no = params["orderNumber"]
+        subject = f"Order {order_no} has been shipped"
+        courier_name = params.get("carrierName") or params.get("carrier", "").upper()
+        lines = [
+            f"Dear {name},",
+            f"Your AeroPartHub order #{order_no} has been shipped through {courier_name}.",
+            f"Tracking Number: {params['awb']}",
+        ]
+        if params.get("trackingUrl"):
+            lines.append(f"Track Your Order: {params['trackingUrl']}")
+        if params.get("expectedDelivery"):
+            lines.append(f"Expected Delivery: {params['expectedDelivery']}")
+        lines.extend(["Thank you for shopping with AeroPartHub.", "Powering Every Flight Forward"])
+        text = "\n".join(lines)
+    elif template in ("order_in_transit", "order_out_for_delivery", "order_delivered"):
+        headline = {"order_in_transit": "is in transit", "order_out_for_delivery": "is out for delivery", "order_delivered": "has been delivered"}[template]
         subject = f"Order {params['orderNumber']} {headline}"
-        tracking = f"\n\nCourier: {params['carrier'].upper()}\nTracking number: {params['awb']}"
+        courier_name = params.get("carrierName") or params.get("carrier", "").upper()
+        tracking = f"\n\nCourier: {courier_name}\nTracking number: {params['awb']}"
         if params.get("trackingUrl"):
             tracking += f"\nTrack: {params['trackingUrl']}"
         text = f"Hi {name},\n\nYour order {params['orderNumber']} {headline}.{tracking}\n\nView your order: {params['url']}"

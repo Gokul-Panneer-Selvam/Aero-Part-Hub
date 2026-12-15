@@ -225,7 +225,7 @@ class Order(Base):
 
     __table_args__ = (
         UniqueConstraint("customer_id", "idempotency_key", name="uq_orders_customer_idempotency"),
-        CheckConstraint("status IN ('placed','processing','packed','shipped','delivered','cancelled')", name="status_valid"),
+        CheckConstraint("status IN ('placed','processing','packed','shipped','delivered','cancelled','replaced')", name="status_valid"),
         CheckConstraint("payment_status IN ('pending','paid','failed','expired','not_required')", name="payment_status_valid"),
         CheckConstraint("kind IN ('sale','replacement')", name="kind_valid"),
         Index("ix_orders_customer_placed", "customer_id", "placed_at"),

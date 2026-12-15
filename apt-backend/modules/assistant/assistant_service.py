@@ -3,17 +3,19 @@ from __future__ import annotations
 
 import re
 import secrets
+from collections.abc import Iterator
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from config import AppConfig
+from clients.bedrock_client import BedrockClientFactory
 from clients.db_client import UnitOfWork
 from utils.id_util import new_id
 from utils.security_util import CustomerContext
 from schemas.support_schema import ChatConversation, ChatMessage
 from modules.assistant.assistant_repo import AssistantRepo
-from modules.assistant.assistant_engine_service import AssistantEngineFactory, Doc
+from modules.assistant.assistant_engine_service import AssistantEngineFactory, BedrockEngine, Doc, Reply, _staff_match
 from modules.catalogue import catalogue_repo as catalogue_queries
 from modules.catalogue.catalogue_service import CatalogueService
 from modules.checkout.checkout_cart_service import token_hash
@@ -75,6 +77,17 @@ class AssistantService:
     def _docs(self) -> list[Doc]:
         return [Doc(k.product_id, k.fields) for k in self.repo.knowledge_items()]
 
+    def _docs_for_query(self, text: str) -> list[Doc]:
+        if self.cfg.knowledge_indexer.lower() == "pgvector" and not _staff_match(text):
+            vec = BedrockClientFactory.create().embed(text, dimensions=self.cfg.bedrock_embed_dimensions)
+            hits = self.repo.search_knowledge_by_embedding(vec, limit=self.cfg.bedrock_top_k)
+            if hits:
+                return [Doc(k.product_id, k.fields) for k in hits]
+        return self._docs()
+
+    def _history(self, conversation_id: str) -> list[dict[str, str]]:
+        return [{"role": m.role, "text": m.text} for m in self.repo.messages(conversation_id)[-10:]]
+
     def message_view(self, m: ChatMessage) -> dict[str, Any]:
         products = []
         if m.product_ids:
@@ -84,10 +97,27 @@ class AssistantService:
             products = [{**cards[pid].model_dump(by_alias=True, mode="json"), "canonicalUrl": f"{base}/products/{cards[pid].slug}"} for pid in m.product_ids if pid in cards]
         return {"id": m.id, "seq": m.seq, "role": m.role, "kind": m.kind, "text": m.text, "products": products, "createdAt": m.created_at}
 
+    def _finalize_reply(self, conv: ChatConversation, user_text: str, result: Reply) -> dict[str, Any]:
+        phone = self.cfg.support_phone
+        context = dict(result.context)
+        context["unresolved"] = (conv.context.get("unresolved", 0) + 1) if result.kind == "no_answer" and not result.needs_staff else 0
+        conv.context = context
+        needs_ticket = result.needs_staff or context["unresolved"] >= UNRESOLVED_LIMIT
+        if not needs_ticket:
+            reply = self._add(conv, "assistant", result.kind, result.text, result.product_ids)
+            return {"message": self.message_view(reply), "handoff": None, "signInRequired": False, "conversationStatus": conv.status}
+        if conv.customer_id is None:  # a ticket needs someone to contact: ask the guest to sign in, and always give the phone number
+            reply = self._add(conv, "assistant", "no_answer", f"{result.text} Sign in and ask again so I can raise a support ticket for you, or call us on {phone}.")
+            return {"message": self.message_view(reply), "handoff": None, "signInRequired": True, "conversationStatus": conv.status}
+        ticket = self._handoff(conv, result.staff_category if result.needs_staff else "product_question", user_text)
+        reply = self._add(conv, "assistant", "handoff", self._handoff_text(ticket.reference))
+        return {"message": self.message_view(reply), "handoff": {"ticketReference": ticket.reference, "contactPhone": phone}, "signInRequired": False, "conversationStatus": conv.status}
+
     def send(self, conv: ChatConversation, raw_text: str) -> SendOut:
         text = clean_text(raw_text, self.cfg.chat_message_max_chars)
         if conv.message_count >= self.cfg.chat_max_messages:
             raise ConversationFull()
+        history = self._history(conv.id)
         self._add(conv, "user", "text", text)
         phone = self.cfg.support_phone
         if conv.status == "handed_off":
@@ -95,20 +125,77 @@ class AssistantService:
             reply = self._add(conv, "assistant", "text", f"Your request is with our support team as {ticket.reference}. Start a new chat to ask me something else, or call {phone}.")
             return SendOut.of({"message": self.message_view(reply), "handoff": None, "signInRequired": False, "conversationStatus": conv.status})
 
-        result = AssistantEngineFactory.create().reply(text, dict(conv.context), self._docs(), self._live, phone)
-        context = dict(result.context)
-        context["unresolved"] = (conv.context.get("unresolved", 0) + 1) if result.kind == "no_answer" and not result.needs_staff else 0
-        conv.context = context
-        needs_ticket = result.needs_staff or context["unresolved"] >= UNRESOLVED_LIMIT
-        if not needs_ticket:
-            reply = self._add(conv, "assistant", result.kind, result.text, result.product_ids)
-            return SendOut.of({"message": self.message_view(reply), "handoff": None, "signInRequired": False, "conversationStatus": conv.status})
-        if conv.customer_id is None:  # a ticket needs someone to contact: ask the guest to sign in, and always give the phone number
-            reply = self._add(conv, "assistant", "no_answer", f"{result.text} Sign in and ask again so I can raise a support ticket for you, or call us on {phone}.")
-            return SendOut.of({"message": self.message_view(reply), "handoff": None, "signInRequired": True, "conversationStatus": conv.status})
-        ticket = self._handoff(conv, result.staff_category if result.needs_staff else "product_question", text)
-        reply = self._add(conv, "assistant", "handoff", self._handoff_text(ticket.reference))
-        return SendOut.of({"message": self.message_view(reply), "handoff": {"ticketReference": ticket.reference, "contactPhone": phone}, "signInRequired": False, "conversationStatus": conv.status})
+        engine = AssistantEngineFactory.create()
+        docs = self._docs_for_query(text)
+        if isinstance(engine, BedrockEngine):
+            result = engine.reply_with_history(text, dict(conv.context), docs, self._live, phone, history=history)
+        else:
+            result = engine.reply(text, dict(conv.context), docs, self._live, phone)
+        return SendOut.of(self._finalize_reply(conv, text, result))
+
+    def prepare_stream(self, conv: ChatConversation, raw_text: str) -> dict[str, Any]:
+        """Validate turn & load prompt context before streaming so DB locks are never held across LLM HTTP calls."""
+        text = clean_text(raw_text, self.cfg.chat_message_max_chars)
+        if conv.message_count >= self.cfg.chat_max_messages:
+            raise ConversationFull()
+        if conv.status == "handed_off":
+            ticket = self.repo.get_ticket(conv.ticket_id)
+            return {"text": text, "handedOffRef": ticket.reference if ticket else None}
+        return {
+            "text": text,
+            "handedOffRef": None,
+            "context": dict(conv.context),
+            "history": self._history(conv.id),
+            "docs": self._docs_for_query(text),
+        }
+
+    def stream_events(
+        self,
+        conversation_id: str,
+        me: CustomerContext | None,
+        token: str | None,
+        prepared: dict[str, Any],
+    ) -> Iterator[tuple[str, dict[str, Any]]]:
+        """Execute streaming generation without holding a DB transaction, then commit and emit `done`."""
+        text = prepared["text"]
+        phone = self.cfg.support_phone
+        if prepared["handedOffRef"] is not None:
+            ref = prepared["handedOffRef"]
+            msg_text = f"Your request is with our support team as {ref}. Start a new chat to ask me something else, or call {phone}."
+            yield "delta", {"text": msg_text}
+            with UnitOfWork() as uow:
+                svc = AssistantService(uow)
+                conv = svc.find(conversation_id, me, token, lock=True)
+                svc._add(conv, "user", "text", text)
+                reply = svc._add(conv, "assistant", "text", msg_text)
+                payload = SendOut.of({"message": svc.message_view(reply), "handoff": None, "signInRequired": False, "conversationStatus": conv.status}).model_dump(by_alias=True, exclude_unset=True, mode="json")
+            yield "done", payload
+            return
+
+        def live_reader(ids: list[str]) -> dict[str, dict]:
+            with UnitOfWork() as read_uow:
+                return {r["id"]: r for r in catalogue_queries.rows_by_ids(read_uow.session, ids, public=True)}
+
+        engine = AssistantEngineFactory.create()
+        final_reply: Reply | None = None
+        if isinstance(engine, BedrockEngine):
+            for delta, rep in engine.stream_reply(text, prepared["context"], prepared["docs"], live_reader, phone, history=prepared["history"]):
+                if delta:
+                    yield "delta", {"text": delta}
+                if rep is not None:
+                    final_reply = rep
+        else:
+            final_reply = engine.reply(text, prepared["context"], prepared["docs"], live_reader, phone)
+            if final_reply.text:
+                yield "delta", {"text": final_reply.text}
+
+        assert final_reply is not None
+        with UnitOfWork() as uow:
+            svc = AssistantService(uow)
+            conv = svc.find(conversation_id, me, token, lock=True)
+            svc._add(conv, "user", "text", text)
+            payload = SendOut.of(svc._finalize_reply(conv, text, final_reply)).model_dump(by_alias=True, exclude_unset=True, mode="json")
+        yield "done", payload
 
     def _handoff_text(self, reference: str) -> str:
         return f"I've passed this to our support team. Your ticket reference is {reference}. You can also call us on {self.cfg.support_phone} and quote that number."

@@ -1,6 +1,6 @@
 """Order state machine, timeline and the shared "cancel this order" step.
 
-    placed -> processing -> packed -> shipped -> delivered
+    placed -> processing -> packed -> shipped -> delivered -> replaced
     placed | processing | packed -> cancelled
 
 There is no On-hold state. Payment state is separate; an order cannot start processing until it is paid
@@ -25,8 +25,9 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "processing": ("packed", "cancelled"),
     "packed": ("shipped", "cancelled"),
     "shipped": ("delivered",),
-    "delivered": (),
+    "delivered": ("replaced",),
     "cancelled": (),
+    "replaced": (),
 }
 SETTLED_PAYMENT = ("paid", "not_required")
 

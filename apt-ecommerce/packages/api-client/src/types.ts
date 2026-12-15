@@ -1,5 +1,5 @@
 import type {
-  AbandonedCart, AuditEntry, BroadcastInput, BroadcastRecord, Coupon, Deal, IncomingStock, PolicyMap, PolicyPage, StaffMember,
+  AbandonedCart, AuditEntry, BroadcastInput, BroadcastRecord, Coupon, Deal, IncomingStock, ManualShipmentInput, PolicyMap, PolicyPage, StaffMember,
   AdminRole, AdminSession, CategoryEntry, Customer, Address, HeroConfig, HomeCategory, OrderSupportTicket, Product, Quote, QuoteRequestInput,
   ReplacementDraft, ReplacementRequest, StoreOrder, SubmittedOrderReview,
 } from "@aeroparthub/types";
@@ -55,6 +55,8 @@ export interface ApiClient {
   saveProduct(product: Product): Promise<Product>;
   updateStock(productId: number, stock: number, threshold?: number): Promise<Product>;
   updateOrderStatus(orderId: string, status: string): Promise<StoreOrder>;
+  bookManualShipment(orderId: string, input: ManualShipmentInput): Promise<StoreOrder>;
+  resendShipmentNotification(orderId: string, shipmentId?: string): Promise<StoreOrder>;
   respondToQuote(quoteId: string): Promise<Quote>;
   updateReplacementStatus(id: string, status: ReplacementRequest["status"]): Promise<ReplacementRequest>;
   resolveTicket(ticketId: string): Promise<OrderSupportTicket>;

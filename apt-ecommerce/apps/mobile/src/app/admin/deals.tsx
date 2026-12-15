@@ -5,7 +5,7 @@ import { colors } from "@aeroparthub/design-tokens";
 import { useUiStore } from "@aeroparthub/store";
 import type { Deal, DiscountKind } from "@aeroparthub/types";
 import { formatMoney } from "@aeroparthub/utils";
-import { AdminCard, AdminHeading, AdminInput, AdminScroll, Chips, Field, ListRow, MiniButton } from "@/components/admin-chrome";
+import { AdminCard, AdminHeading, AdminInput, AdminScroll, AdminSearch, Chips, Field, ListRow, MiniButton } from "@/components/admin-chrome";
 import { Text } from "@/components/text";
 import { Button, Empty, Pill } from "@/components/ui";
 
@@ -19,6 +19,7 @@ export default function AdminDeals() {
   const save = useSaveDeal();
   const [form, setForm] = useState<Form | null>(null);
   const [query, setQuery] = useState("");
+  const [listQuery, setListQuery] = useState("");
 
   const open = (d?: Deal) => { setQuery(""); setForm(d ? { id: d.id, name: d.name, productId: d.productId, kind: d.kind, value: String(d.value), starts: d.starts, ends: d.ends, active: d.active } : { name: "", productId: 0, kind: "percent", value: "15", starts: "", ends: "", active: true }); };
   const persist = (d: Omit<Deal, "id"> & { id?: string }, message: string) => save.mutate(d, { onSuccess: () => { setForm(null); showToast(message); } });
@@ -29,7 +30,9 @@ export default function AdminDeals() {
     if (!form.name.trim() || !form.productId || !(Number(form.value) > 0) || !date.test(form.starts) || !date.test(form.ends) || form.ends < form.starts) return showToast("Enter a name, product, discount and a valid date range (YYYY-MM-DD).");
     persist({ id: form.id, name: form.name.trim(), productId: form.productId, kind: form.kind, value: Number(form.value), starts: form.starts, ends: form.ends, active: form.active }, form.id ? "Deal updated." : "Deal created.");
   };
-  const choices = products.filter((p) => p.name.toLowerCase().includes(query.toLowerCase().trim())).slice(0, 6);
+  const choices = products.filter((p) => p.name.toLowerCase().includes(query.toLowerCase().trim()) || p.sku.toLowerCase().includes(query.toLowerCase().trim())).slice(0, 6);
+  const lq = listQuery.trim().toLowerCase();
+  const visible = lq ? deals.filter((d) => d.name.toLowerCase().includes(lq) || (products.find((p) => p.id === d.productId)?.name.toLowerCase().includes(lq) ?? false)) : deals;
 
   return (
     <AdminScroll>
@@ -37,7 +40,7 @@ export default function AdminDeals() {
       {form && (
         <AdminCard title={form.id ? "Edit deal" : "New deal"}>
           <Field label="Promotion name"><AdminInput value={form.name} onChangeText={(v) => set({ name: v })} placeholder="Today’s Deal" /></Field>
-          <Field label="Featured product"><AdminInput value={query} onChangeText={setQuery} placeholder="Search products" /></Field>
+          <Field label="Featured product"><AdminInput value={query} onChangeText={setQuery} placeholder="Search products by name or SKU" /></Field>
           <Chips options={choices.map((p) => ({ value: p.id, label: p.sku }))} value={form.productId} onChange={(v) => set({ productId: v })} />
           <Text style={{ fontSize: 12, color: colors.muted }}>{products.find((p) => p.id === form.productId)?.name ?? "Select a product above"}</Text>
           <Field label="Discount type"><Chips options={[{ value: "percent", label: "Percentage" }, { value: "flat", label: "Flat amount" }]} value={form.kind} onChange={(v) => set({ kind: v as DiscountKind })} /></Field>
@@ -49,9 +52,10 @@ export default function AdminDeals() {
           <View style={{ flexDirection: "row", gap: 10 }}><Button label={form.id ? "Save deal" : "Create deal"} icon="check" onPress={submit} style={{ flex: 1 }} /><Button label="Cancel" variant="ghost" onPress={() => setForm(null)} /></View>
         </AdminCard>
       )}
-      <AdminCard title="All deals" subtitle={`${deals.length} promotions`} flush>
-        {isLoading ? <View style={{ padding: 14 }}><Empty icon="loader" title="Loading deals…" /></View> : deals.map((d, i) => (
-          <ListRow key={d.id} last={i === deals.length - 1}>
+      <AdminSearch value={listQuery} onChangeText={setListQuery} placeholder="Search deals or product name…" />
+      <AdminCard title="All deals" subtitle={`${visible.length} promotions`} flush>
+        {isLoading ? <View style={{ padding: 14 }}><Empty icon="loader" title="Loading deals…" /></View> : visible.map((d, i) => (
+          <ListRow key={d.id} last={i === visible.length - 1}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}><Text style={{ fontWeight: "700", color: colors.ink, flex: 1 }}>{d.name}</Text><Pill>{d.active ? "Active" : "Inactive"}</Pill></View>
             <Text style={{ fontSize: 12, color: colors.ink }}>{products.find((p) => p.id === d.productId)?.name ?? `#${d.productId}`}</Text>
             <Text style={{ fontSize: 11, color: colors.muted }}>{off(d.kind, d.value)} · {d.starts} → {d.ends}</Text>

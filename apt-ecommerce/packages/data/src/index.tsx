@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClient, PlaceOrderInput, SubmitReviewInput } from "@aeroparthub/api-client";
-import type { AdminRole, Product, QuoteRequestInput, ReplacementDraft, ReplacementRequest } from "@aeroparthub/types";
+import type { AdminRole, ManualShipmentInput, Product, QuoteRequestInput, ReplacementDraft, ReplacementRequest } from "@aeroparthub/types";
 
 export { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -170,6 +170,30 @@ export function useUpdateOrderStatus() {
   return useMutation({
     mutationFn: (v: { orderId: string; status: string }) => api.updateOrderStatus(v.orderId, v.status),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.orders }),
+  });
+}
+
+export function useBookManualShipment() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { orderId: string; input: ManualShipmentInput }) => api.bookManualShipment(v.orderId, v.input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.orders });
+      qc.invalidateQueries({ queryKey: ["admin", "audit"] });
+    },
+  });
+}
+
+export function useResendShipmentNotification() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { orderId: string; shipmentId?: string }) => api.resendShipmentNotification(v.orderId, v.shipmentId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.orders });
+      qc.invalidateQueries({ queryKey: ["admin", "audit"] });
+    },
   });
 }
 

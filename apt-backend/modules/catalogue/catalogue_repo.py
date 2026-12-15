@@ -9,12 +9,13 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import BigInteger, CTE, and_, case, cast, delete, exists, func, literal, or_, select, true, update
+from sqlalchemy import BigInteger, CTE, Float, and_, case, cast, delete, exists, func, literal, or_, select, true, update
 from sqlalchemy.orm import Session, aliased
 
 from schemas.commerce_schema import Order, OrderLine
 from schemas.inventory_schema import ProductImport
 from schemas.catalogue_schema import Brand, Category, CategorySpecField, Deal, InventoryLevel, MediaAsset, Product, ProductImage, ReviewMedia, ProductRelated, ProductSalesStat, ProductSlugHistory, ProductSpec, Review, StockLedger
+from schemas.support_schema import KnowledgeItem
 from modules.catalogue.catalogue_exceptions import InvalidAvailability, InvalidPriceRange, QueryTooShort, UnknownFilter
 
 
@@ -253,6 +254,18 @@ def list_products(session: Session, f: ProductFilters, sort: str, limit: int, of
 def count_products(session: Session, f: ProductFilters) -> int:
     fs = build_filters(session, f)
     return session.execute(select(func.count()).select_from(fs.priced).where(*fs.where())).scalar_one()
+
+
+def semantic_product_ids(session: Session, embedding: list[float], limit: int = 25, max_distance: float = 0.55) -> list[str]:
+    """Return product IDs ordered by pgvector cosine similarity within `max_distance`."""
+    distance = KnowledgeItem.embedding.op("<=>", return_type=Float)(embedding)
+    stmt = (
+        select(KnowledgeItem.product_id)
+        .where(KnowledgeItem.embedding.is_not(None), distance <= max_distance)
+        .order_by(distance.asc())
+        .limit(limit)
+    )
+    return list(session.execute(stmt).scalars())
 
 
 def admin_product_ids(session: Session, f: ProductFilters, *, publication: str | None, low_stock: bool, limit: int, offset: int) -> tuple[list[str], int]:
@@ -631,7 +644,7 @@ def delivered_lines(session, customer_id, product_id):
     """The customer's delivered order lines of a product, oldest first."""
     return session.execute(
         select(OrderLine).join(Order, Order.id == OrderLine.order_id)
-        .where(Order.customer_id == customer_id, Order.status == "delivered", OrderLine.product_id == product_id).order_by(Order.delivered_at, OrderLine.id)
+        .where(Order.customer_id == customer_id, Order.status.in_(("delivered", "replaced")), OrderLine.product_id == product_id).order_by(Order.delivered_at, OrderLine.id)
     ).scalars().all()
 
 

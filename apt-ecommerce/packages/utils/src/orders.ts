@@ -17,7 +17,7 @@ export function getOrderLines(order: StoreOrder, products: Product[]): OrderLine
 
 export function statusKind(text: string): "success" | "warning" | "danger" | "violet" {
   if (/delivered|paid|available|active|resolved|quote sent|shipped/i.test(text)) return "success";
-  if (/low|pending|review|processing|requested|in transit|reserved/i.test(text)) return "warning";
-  if (/out of stock|failed|rejected|inactive/i.test(text)) return "danger";
+  if (/ordered|packed|low|pending|review|processing|requested|in transit|reserved/i.test(text)) return "warning";
+  if (/cancelled|out of stock|failed|rejected|inactive/i.test(text)) return "danger";
   return "violet";
 }
