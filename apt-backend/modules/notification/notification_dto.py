@@ -12,17 +12,16 @@ from pydantic import model_validator
 
 
 # ───────────── request models ─────────────
-Channel = Literal["email", "push", "whatsapp"]
+Channel = Literal["email", "push"]
 
 
 class PreferencesIn(StrictModel):
     marketing_email: bool | None = None
     marketing_push: bool | None = None
-    marketing_whatsapp: bool | None = None
 
     @model_validator(mode="after")
     def _something(self):
-        if self.marketing_email is None and self.marketing_push is None and self.marketing_whatsapp is None:
+        if self.marketing_email is None and self.marketing_push is None:
             raise ValueError("Send at least one preference.")
         return self
 
@@ -43,7 +42,7 @@ class AudienceIn(StrictModel):
 
 
 class BroadcastIn(StrictModel):
-    channels: list[Channel] = Field(min_length=1, max_length=3)
+    channels: list[Channel] = Field(min_length=1, max_length=2)
     audience: AudienceIn
     title: str | None = Field(default=None, min_length=3, max_length=80)
     subject: str | None = Field(default=None, min_length=3, max_length=120)
@@ -144,7 +143,6 @@ class CreateBroadcastOutMetricsTotals(CamelModel):
 class CreateBroadcastOutMetricsByChannel(CamelModel):
     email: CreateBroadcastOutMetricsByChannelEmail | None = None
     push: CreateBroadcastOutMetricsByChannelPush | None = None
-    whatsapp: CreateBroadcastOutMetricsByChannelWhatsapp | None = None
 
 
 class CreateBroadcastOutMetricsByChannelEmail(CamelModel):
@@ -160,18 +158,6 @@ class CreateBroadcastOutMetricsByChannelEmail(CamelModel):
 
 
 class CreateBroadcastOutMetricsByChannelPush(CamelModel):
-    total: int
-    queued: int
-    sent: int
-    skipped: int
-    failed: int
-    delivered: int
-    opened: int
-    clicked: int
-    bounced: int
-
-
-class CreateBroadcastOutMetricsByChannelWhatsapp(CamelModel):
     total: int
     queued: int
     sent: int
@@ -238,7 +224,6 @@ class GetBroadcastOutMetricsTotals(CamelModel):
 class GetBroadcastOutMetricsByChannel(CamelModel):
     email: GetBroadcastOutMetricsByChannelEmail | None = None
     push: GetBroadcastOutMetricsByChannelPush | None = None
-    whatsapp: GetBroadcastOutMetricsByChannelWhatsapp | None = None
 
 
 class GetBroadcastOutMetricsByChannelEmail(CamelModel):
@@ -265,18 +250,6 @@ class GetBroadcastOutMetricsByChannelPush(CamelModel):
     bounced: int
 
 
-class GetBroadcastOutMetricsByChannelWhatsapp(CamelModel):
-    total: int
-    queued: int
-    sent: int
-    skipped: int
-    failed: int
-    delivered: int
-    opened: int
-    clicked: int
-    bounced: int
-
-
 class GetPreferencesOut(CamelModel):
     marketing: GetPreferencesOutMarketing
     available_channels: GetPreferencesOutAvailableChannels
@@ -287,13 +260,11 @@ class GetPreferencesOut(CamelModel):
 class GetPreferencesOutMarketing(CamelModel):
     email: bool
     push: bool
-    whatsapp: bool
 
 
 class GetPreferencesOutAvailableChannels(CamelModel):
     email: bool
     push: bool
-    whatsapp: bool
 
 
 class GetPreferencesOutHistoryItem(CamelModel):
@@ -411,7 +382,6 @@ class PreviewBroadcastOutChannelsPush(CamelModel):
 class PreviewBroadcastOutPreviews(CamelModel):
     email: PreviewBroadcastOutPreviewsEmail
     push: PreviewBroadcastOutPreviewsPush | None = None
-    whatsapp: PreviewBroadcastOutPreviewsWhatsapp | None = None
 
 
 class PreviewBroadcastOutPreviewsEmail(CamelModel):
@@ -426,11 +396,6 @@ class PreviewBroadcastOutPreviewsPush(CamelModel):
     url: str
 
 
-class PreviewBroadcastOutPreviewsWhatsapp(CamelModel):
-    template: str
-    values: list[str]
-
-
 class PreviewBroadcastOutWarningsItem(CamelModel):
     code: str
     channel: str
@@ -439,7 +404,6 @@ class PreviewBroadcastOutWarningsItem(CamelModel):
 class PreviewBroadcastOutAvailableChannels(CamelModel):
     email: bool
     push: bool
-    whatsapp: bool
 
 
 class PutPreferencesOut(CamelModel):
@@ -452,13 +416,11 @@ class PutPreferencesOut(CamelModel):
 class PutPreferencesOutMarketing(CamelModel):
     email: bool
     push: bool
-    whatsapp: bool
 
 
 class PutPreferencesOutAvailableChannels(CamelModel):
     email: bool
     push: bool
-    whatsapp: bool
 
 
 class PutPreferencesOutHistoryItem(CamelModel):

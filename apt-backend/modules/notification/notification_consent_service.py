@@ -18,7 +18,7 @@ from schemas.notification_schema import ConsentEvent, NotificationPreference
 from modules.notification.notification_repo import NotificationRepo
 from modules.notification.notification_exceptions import LinkExpired, LinkInvalid
 
-CHANNELS = ("email", "push", "whatsapp")
+CHANNELS = ("email", "push")
 
 
 def default_prefs() -> dict[str, bool]:
@@ -29,7 +29,7 @@ def default_prefs() -> dict[str, bool]:
 def _row_prefs(row: NotificationPreference | None) -> dict[str, bool]:
     if row is None:
         return default_prefs()
-    return {"email": row.marketing_email, "push": row.marketing_push, "whatsapp": row.marketing_whatsapp}
+    return {"email": row.marketing_email, "push": row.marketing_push}
 
 
 class ConsentService:
@@ -52,7 +52,7 @@ class ConsentService:
         row = self.repo.get_preferences(customer_id)
         current = _row_prefs(row)
         if row is None:
-            row = NotificationPreference(customer_id=customer_id, marketing_email=current["email"], marketing_push=current["push"], marketing_whatsapp=current["whatsapp"])
+            row = NotificationPreference(customer_id=customer_id, marketing_email=current["email"], marketing_push=current["push"])
             self.repo.add_preferences(row)
         for channel, granted in changes.items():
             if current[channel] != granted:  # saving an unchanged value records nothing

@@ -197,7 +197,7 @@ export function ProductDetail({ productId }: { productId: string }) {
         <section className="adm-card"><div className="adm-card-head"><div><h2>Compliance, safety &amp; documentation</h2><small>Customer guidance, not a certification of regulatory approval</small></div></div>
           <div className="adm-card-body adm-kv"><Field label="DGCA &amp; operating guidance">Check current DGCA guidance, airspace restrictions and local permissions before flying.</Field><Field label="Safety &amp; care">Follow manufacturer instructions and verify component compatibility before assembly or use.</Field></div></section>
         <section className="adm-card"><div className="adm-card-head"><div><h2>Delivery, warranty &amp; replacement</h2><small>Customer-facing service information</small></div></div>
-          <div className="adm-card-body adm-kv"><Field label="Delivery">Standard DTDC shipping across serviceable Indian pincodes.</Field><Field label="Replacement support">If an item arrives damaged or has a covered issue, contact support for guidance on the replacement process.</Field></div></section>
+          <div className="adm-card-body adm-kv"><Field label="Delivery">Standard shipping across serviceable Indian pincodes.</Field><Field label="Replacement support">If an item arrives damaged or has a covered issue, contact support for guidance on the replacement process.</Field></div></section>
       </div>
 
       {editing && <ProductForm product={product} onClose={() => setEditing(false)} onSave={(p) => save.mutate(p, { onSuccess: () => { setEditing(false); show("Product updated in the catalogue."); } })} />}

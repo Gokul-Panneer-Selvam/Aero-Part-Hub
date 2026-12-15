@@ -1751,7 +1751,7 @@
 .za .za-account-sidebar nav button.za-account-sidebar-logout { margin-top: 5px; padding-top: 5px; border-top: 1px solid #eaedf3; border-radius: 0 0 8px 8px; color: #80505a; }
 .za .za-account-sidebar-toggle { display: none; }
 .za .za-account-main { min-width: 0; display: grid; gap: 13px; }
-.za .za-account-main > .za-card, .za .za-account-main > .za-account-bottom-grid { min-width: 0; scroll-margin-top: 145px; }
+.za .za-account-main > .za-card { min-width: 0; scroll-margin-top: 145px; }
 .za .za-account-section .za-card-head { min-height: 59px; }
 .za .za-account-section .za-card-head small { display: block; margin-top: 4px; color: #848993; font-size: 8px; line-height: 1.45; }
 .za .za-account-section-title { min-width: 0; display: flex; align-items: center; gap: 10px; }
@@ -1809,17 +1809,6 @@
 .za .za-account-form-grid > .full { grid-column: 1 / -1; }
 .za .za-account-default-check { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; color: #5d6371; font-size: 8px; }
 .za .za-account-default-check input { accent-color: var(--violet); }
-.za .za-account-bottom-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 13px; }
-.za .za-account-preferences { padding-top: 0; padding-bottom: 8px; }
-.za .za-account-preference-row { min-height: 61px; padding: 8px 2px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #eeeff3; cursor: pointer; }
-.za .za-account-preference-row:last-of-type { border-bottom: 0; }
-.za .za-account-preference-icon { width: 31px; height: 31px; display: grid; place-items: center; flex: none; border-radius: 9px; background: #eef2fa; color: var(--violet); }
-.za .za-account-preference-copy { min-width: 0; display: grid; flex: 1; gap: 4px; }
-.za .za-account-preference-row strong { color: #444956; font-size: 9px; }
-.za .za-account-preference-row small { color: #8a8f9a; font-size: 8px; line-height: 1.4; }
-.za .za-account-preference-row input[type="radio"] { width: 17px; height: 17px; margin: 0 3px 0 8px; flex: none; accent-color: var(--violet); cursor: pointer; }
-.za .za-account-preference-row.selected .za-account-preference-icon { background: #e6ecf9; color: #1f4cb5; }
-.za .za-account-saved-note { display: block; padding: 7px 0 2px 43px; color: #898e9a; font-size: 7px; }
 .za .za-account-security-body { display: grid; gap: 0; }
 .za .za-account-security-row { width: 100%; min-height: 45px; padding: 0 2px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 0; border-bottom: 1px solid #eeeff3; background: transparent; color: #49505f; text-align: left; }
 .za .za-account-security-row > span { min-width: 0; display: flex; align-items: center; gap: 10px; }
@@ -1842,7 +1831,6 @@
   .za .za-account-sidebar nav.open { display: grid; }
   .za .za-account-sidebar nav button { justify-content: center; }
   .za .za-account-sidebar-label { grid-column: 1 / -1; }
-  .za .za-account-bottom-grid { grid-template-columns: 1fr; }
   .za .za-account-profile-body { grid-template-columns: 67px minmax(0, 1fr); gap: 13px; }
   .za .za-account-avatar-wrap, .za .za-account-avatar-large { width: 60px; height: 60px; }
   .za .za-account-membership { grid-column: 1 / -1; min-height: auto; padding: 11px 0 0; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; border-top: 1px solid #e4e7ef; border-left: 0; }

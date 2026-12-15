@@ -79,14 +79,9 @@ class CurrentSessionOutUser(CamelModel):
     gstin: Any = None
     member_since: str | None = None
     has_password: bool | None = None
-    preferences: CurrentSessionOutUserPreferences | None = None
     roles: list[str] | None = None
     permissions: list[str] | None = None
     navigation: list[CurrentSessionOutUserNavigationItem] | None = None
-
-
-class CurrentSessionOutUserPreferences(CamelModel):
-    notification_channel: str
 
 
 class CurrentSessionOutUserNavigationItem(CamelModel):
@@ -118,11 +113,6 @@ class GoogleOutUser(CamelModel):
     gstin: Any = None
     member_since: str
     has_password: bool
-    preferences: GoogleOutUserPreferences
-
-
-class GoogleOutUserPreferences(CamelModel):
-    notification_channel: str
 
 
 class GoogleOutChallenge(CamelModel):
@@ -171,11 +161,6 @@ class LoginOutUser(CamelModel):
     gstin: Any = None
     member_since: str
     has_password: bool
-    preferences: LoginOutUserPreferences
-
-
-class LoginOutUserPreferences(CamelModel):
-    notification_channel: str
 
 
 class LoginOtpOut(CamelModel):
@@ -236,11 +221,6 @@ class RegisterCompleteOutUser(CamelModel):
     gstin: Any = None
     member_since: str
     has_password: bool
-    preferences: RegisterCompleteOutUserPreferences
-
-
-class RegisterCompleteOutUserPreferences(CamelModel):
-    notification_channel: str
 
 
 class StaffLoginOut(CamelModel):

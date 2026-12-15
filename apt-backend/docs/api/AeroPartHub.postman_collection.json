@@ -1398,7 +1398,7 @@
       },
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"fullName\": \"sample fullName\",\n  \"phone\": \"9876543210\",\n  \"alternatePhone\": \"9876543210\",\n  \"notificationChannel\": \"email\"\n}",
+       "raw": "{\n  \"fullName\": \"sample fullName\",\n  \"phone\": \"9876543210\",\n  \"alternatePhone\": \"9876543210\"\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -5704,7 +5704,7 @@
      }
     },
     {
-     "name": "Record a tracking update by hand (the DTDC feed arrives with M07)",
+     "name": "Record a tracking update by hand (until a courier feed is connected)",
      "request": {
       "method": "POST",
       "header": [
@@ -6472,13 +6472,13 @@
        }
       ],
       "url": {
-       "raw": "{{baseUrl}}/webhooks/dtdc",
+       "raw": "{{baseUrl}}/webhooks/courier",
        "host": [
         "{{baseUrl}}"
        ],
        "path": [
         "webhooks",
-        "dtdc"
+        "courier"
        ]
       },
       "auth": {
@@ -7390,7 +7390,7 @@
       },
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"marketingEmail\": true,\n  \"marketingPush\": true,\n  \"marketingWhatsapp\": true\n}",
+       "raw": "{\n  \"marketingEmail\": true,\n  \"marketingPush\": true\n}",
        "options": {
         "raw": {
          "language": "json"

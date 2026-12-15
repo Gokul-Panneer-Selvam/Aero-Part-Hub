@@ -22,7 +22,6 @@ class Customer(Base):
     alternate_phone: Mapped[str | None] = mapped_column(Text)
     account_type: Mapped[str] = mapped_column(Text, nullable=False, default="b2c")  # b2c | b2b (auto-tag, FR-028)
     gstin: Mapped[str | None] = mapped_column(Text)
-    notification_channel: Mapped[str] = mapped_column(Text, nullable=False, default="email")  # email | whatsapp
     status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
     last_login_at: Mapped[datetime | None] = mapped_column(TZ)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
@@ -32,7 +31,6 @@ class Customer(Base):
     __table_args__ = (
         Index("uq_customers_lower_email", text("lower(email)"), unique=True),
         CheckConstraint("account_type IN ('b2c','b2b')", name="account_type_valid"),
-        CheckConstraint("notification_channel IN ('email','whatsapp')", name="channel_valid"),
     )
 
 
@@ -178,7 +176,7 @@ class WishlistItem(Base):
 
 
 class Notification(Base):
-    """Outbound message queue (email now; WhatsApp/push arrive with M10). Sent after commit by a background dispatcher."""
+    """Outbound message queue (email and push). Sent after commit by a background dispatcher."""
 
     __tablename__ = "notifications"
     id: Mapped[str] = mapped_column(Text, primary_key=True)

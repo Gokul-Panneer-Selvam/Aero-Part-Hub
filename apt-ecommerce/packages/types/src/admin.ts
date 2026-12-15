@@ -49,7 +49,7 @@ export type AuditEntry = { id: string; at: string; actor: string; action: string
 
 export type IncomingStock = { id: string; productId: number; productName: string; quantity: number; supplier: string; at: string };
 
-export type BroadcastChannel = "email" | "whatsapp" | "push";
+export type BroadcastChannel = "email" | "push";
 export type BroadcastInput = { channel: BroadcastChannel; audience: string; subject: string; message: string };
 export type BroadcastRecord = BroadcastInput & { id: string; at: string; recipients: number };
 

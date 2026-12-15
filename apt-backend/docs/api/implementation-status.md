@@ -109,7 +109,7 @@ Most of these are the customer review endpoints, back-in-stock management under 
 | POST | `/notifications/unsubscribe/one-click` |
 | POST | `/orders` |
 | POST | `/products/{}/back-in-stock` |
-| POST | `/webhooks/dtdc` |
+| POST | `/webhooks/courier` |
 | POST | `/webhooks/notifications/{}` |
 | POST | `/webhooks/razorpay` |
 | PUT | `/admin/compliance/dgca` |

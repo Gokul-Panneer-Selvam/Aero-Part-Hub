@@ -50,7 +50,7 @@ from modules.support import support_router
 from modules.quote import quote_router as quotes_router
 from modules.notification import notification_router as notifications_router
 from clients.email_client import EmailChannelFactory
-from clients.push_client import PushChannelFactory, WhatsAppChannelFactory
+from clients.push_client import PushChannelFactory
 from clients.payment_client import PaymentGatewayFactory
 from modules.user import user_admin_router as customers_router
 from modules.staff import staff_router
@@ -68,7 +68,7 @@ async def _enveloped(response, status: int, rid: str):
     headers = {k: v for k, v in response.headers.items() if k.lower() not in ("content-length", "content-type")}
     body = json.loads(raw)
     return JSONResponse(wrap(body, status, rid), status_code=status, headers=headers)
-STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 @asynccontextmanager
@@ -115,7 +115,6 @@ def create_app() -> FastAPI:
     _check_production_config(settings)
     PaymentGatewayFactory.create()  # an unknown or unsafe payment provider fails at start-up
     PushChannelFactory.create()
-    WhatsAppChannelFactory.create()
     EmailChannelFactory.create()  # unknown / disallowed email provider -> fail at start-up, not on first signup
     app = FastAPI(
         title="AeroPartHub API", version="1.0.0", lifespan=lifespan,

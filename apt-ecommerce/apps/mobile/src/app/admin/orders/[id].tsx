@@ -58,7 +58,7 @@ export default function AdminOrderDetail() {
       </AdminCard>
 
       <AdminCard title="Shipping details" subtitle="Current delivery information" right={<Feather name="truck" size={16} color={colors.violet} />}>
-        <Detail label="Shipping method" value="DTDC Standard" /><Detail label="Courier / tracking" value={order.track} /><Detail label="Payment method" value={order.payment} />
+        <Detail label="Shipping method" value="Standard" /><Detail label="Courier / tracking" value={order.track} /><Detail label="Payment method" value={order.payment} />
       </AdminCard>
 
       <AdminCard title="Update order status" subtitle="Orders appear under the matching status tab after an update.">

@@ -20,7 +20,7 @@ from schemas.auth_schema import Customer
 from schemas.notification_schema import Broadcast
 from modules.notification.notification_repo import NotificationRepo
 from modules.notification.notification_consent_service import CHANNELS, ConsentService
-from clients.push_client import PushChannelFactory, WhatsAppChannelFactory
+from clients.push_client import PushChannelFactory
 from modules.notification.notification_service import NotificationService, dispatch_pending
 from modules.notification.notification_template_util import render
 from modules.order.order_invoice_service import IST
@@ -29,7 +29,6 @@ from utils.exceptions import CouponNotFound, DealNotFound, ReferencedProductNotF
 from modules.notification.notification_dto import PreviewBroadcastOut
 
 AUDIENCES = ("all_customers", "b2c", "b2b", "recent_buyers", "wishlist_of")
-WHATSAPP_TEMPLATE = "offer_announcement"  # must exist, approved, in the WhatsApp Business account
 
 
 def _now() -> datetime:
@@ -37,7 +36,7 @@ def _now() -> datetime:
 
 
 def available_channels() -> dict[str, bool]:
-    return {"email": True, "push": PushChannelFactory.create().configured, "whatsapp": WhatsAppChannelFactory.create().configured}
+    return {"email": True, "push": PushChannelFactory.create().configured}
 
 
 def money_label(discount_type: str, value: float | Decimal) -> str:
@@ -120,7 +119,7 @@ class BroadcastService:
                     stats[ch]["optedOut"] += 1
                 elif ch == "email" and self.consent.is_suppressed(c.email):
                     stats[ch]["suppressed"] += 1
-                elif (ch == "push" and c.id not in devices) or (ch == "whatsapp" and not c.phone):
+                elif ch == "push" and c.id not in devices:
                     stats[ch]["noDestination"] += 1
                 else:
                     recipients[ch].append(c)
@@ -146,8 +145,6 @@ class BroadcastService:
             previews["email"] = {"subject": c["subject"], "text": text_, "html": html}
         if "push" in d["channels"]:
             previews["push"] = {"title": c["title"], "body": c["message"][:140], "url": c["cta_url"]}
-        if "whatsapp" in d["channels"]:
-            previews["whatsapp"] = {"template": WHATSAPP_TEMPLATE, "values": [c["title"], "; ".join(c["details"]), c["cta_url"]]}
         if reach["audienceSize"] == 0:
             warnings.append({"code": "EMPTY_AUDIENCE"})
         if d.get("scheduled_for"):
@@ -191,8 +188,6 @@ class BroadcastService:
             created += bool(notifications.enqueue_email("broadcast", customer.email, self._email_params(content, customer.full_name.split(" ")[0]), customer_id=customer.id, broadcast_id=b.id))
         for customer in reach["recipients"].get("push", []):
             created += bool(notifications.enqueue_push("customer", customer.id, b.title, b.message[:140], b.cta_url, broadcast_id=b.id, category="marketing"))
-        for customer in reach["recipients"].get("whatsapp", []):
-            created += bool(notifications.enqueue_whatsapp(customer.id, customer.phone, WHATSAPP_TEMPLATE, [b.title, "; ".join(b.details), b.cta_url], b.cta_url, broadcast_id=b.id))
         b.status, b.sent_at, b.audience_size = "sent", _now(), reach["audienceSize"]
         self.repo.flush()
         return created

@@ -148,7 +148,6 @@ All `customer`. Resources are scoped to the session user; foreign IDs return `40
 | PUT | `/me/wishlist/{productId}` | Add (idempotent) |
 | DELETE | `/me/wishlist/{productId}` | Remove |
 | POST | `/me/wishlist/merge` | Merge local wishlist after login: `{ productIds[] }` |
-| GET/PUT | `/me/preferences` | `notificationChannel: whatsapp | email` |
 | DELETE | `/me` | Request account deletion (soft; orders/invoices retained for statutory period) — 202 |
 
 ---
@@ -177,7 +176,7 @@ Responses are the full `Cart`. Mutations return `409 stock_changed` only if a ha
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/checkout/serviceability` | guest | `{ postalCode }` → **Serviceability** (DTDC); used on cart & checkout |
+| POST | `/checkout/serviceability` | guest | `{ postalCode }` → **Serviceability**; used on cart & checkout |
 | POST | `/checkout/preview` | customer | `{ shippingAddressId, billingAddressId?, gstin?, couponCode?, offerId? }` → **CheckoutPreview** (authoritative GST split by place of supply, shipping, discount) |
 
 Preview is **not** a reservation. It returns `expiresAt` (15 min). Final amounts are recomputed when the order is placed; if they differ from the displayed preview the order is rejected with `409 PRICE_CHANGED` + the new preview.
@@ -232,7 +231,7 @@ All `customer`; lookup by human `orderNumber` (`ZP-…`) or `ord_` id.
 |---|---|---|
 | GET | `/me/orders` | List (**OrderSummary**). Filters: `status`, `from`, `to`, `q` (order no./product). Cursor-paged |
 | GET | `/me/orders/{orderNumber}` | **OrderDetail** incl. per-line flags `canReview`, `canRequestReplacement` and deadlines |
-| GET | `/me/orders/{orderNumber}/tracking` | Shipment status + DTDC event timeline |
+| GET | `/me/orders/{orderNumber}/tracking` | Shipment status + courier event timeline |
 | GET | `/me/orders/{orderNumber}/invoice` | PDF (`Content-Type: application/pdf`) of the immutable invoice; `404 INVOICE_NOT_ISSUED` before packing |
 | POST | `/me/orders/{orderNumber}/cancel` | Only while `placed`/`processing`/`packed`; `{ reason }`. Triggers refund flow if paid. `409 ORDER_NOT_CANCELLABLE` after shipping |
 | POST | `/me/orders/{orderNumber}/support-ticket` | Raise a support ticket about this order: `{ category, message }` → `Ticket` (`TKT-####`) |
@@ -324,7 +323,7 @@ Rules: ≤ 3 recommended products per message; product IDs are re-validated agai
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| PUT | `/products/{id}/back-in-stock` | customer | Subscribe (idempotent). Notified once when available again (email or WhatsApp per preference) |
+| PUT | `/products/{id}/back-in-stock` | customer | Subscribe (idempotent). Notified once when available again (by email) |
 | DELETE | `/products/{id}/back-in-stock` | customer | Unsubscribe |
 | GET | `/me/back-in-stock` | customer | Active subscriptions |
 

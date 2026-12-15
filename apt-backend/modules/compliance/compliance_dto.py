@@ -248,7 +248,6 @@ class DataExportOutProfile(CamelModel):
     alternate_phone: Any = None
     gstin: Any = None
     account_type: str
-    notification_channel: str
     created_at: str
     last_login_at: str
 

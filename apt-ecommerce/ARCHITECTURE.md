@@ -12,7 +12,7 @@ Build the **customer-facing** AeroPartHub storefront for **web (Next.js)** and *
 | In scope | Out of scope (for now) |
 |---|---|
 | **Admin console** (web `apps/admin` + mobile `src/app/admin`): all 27 pages of the design's console in 10 groups, role-based menus, audit log |
-| Storefront home, categories, catalog/search/filters, product detail | Real backend integrations (email/WhatsApp sending, payments, staff auth), image uploads, category/brand editing |
+| Storefront home, categories, catalog/search/filters, product detail | Real backend integrations (email sending, payments, staff auth), image uploads, category/brand editing |
 | Cart, checkout (mock payment), order success | Real payments, real auth, real backend |
 | Orders & tracking, replacement / support request | Role switcher (Owner/Admin, Inventory, Order Manager, Support) |
 | Wishlist, account (profile, addresses, notifications, password) | |

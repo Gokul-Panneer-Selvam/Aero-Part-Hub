@@ -15,7 +15,6 @@ class ProfileUpdate(StrictModel):
     full_name: str | None = Field(default=None, max_length=100)
     phone: str | None = Field(default=None, max_length=20)
     alternate_phone: str | None = Field(default=None, max_length=20)
-    notification_channel: Literal["email", "whatsapp"] | None = None
 
 
 class AddressIn(StrictModel):
@@ -173,11 +172,6 @@ class GetMeOut(CamelModel):
     gstin: str | None = None
     member_since: str
     has_password: bool
-    preferences: GetMeOutPreferences
-
-
-class GetMeOutPreferences(CamelModel):
-    notification_channel: str
 
 
 class GetWishlistOut(CamelModel):
@@ -371,8 +365,5 @@ class UpdateMeOut(CamelModel):
     gstin: Any = None
     member_since: str
     has_password: bool
-    preferences: UpdateMeOutPreferences
 
 
-class UpdateMeOutPreferences(CamelModel):
-    notification_channel: str

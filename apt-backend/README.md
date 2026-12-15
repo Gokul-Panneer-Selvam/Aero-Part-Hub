@@ -1,7 +1,7 @@
 # AeroPartHub backend (FastAPI)
 
 REST API for the AeroPartHub storefront and admin console. Built module by module following the FRD
-(modules M01–M16). **Implemented so far: M01 Homepage, M02 Product Catalogue & Search, M03 User Management & Roles, M04 Cart & Checkout, M05 Order Management, M06 Payments, M07 Shipping & Delivery, M08 Support Chatbot, M09 Admin Dashboard & Analytics, M10 Notifications & Messaging, M11 B2B / Business Buyers, M12 Compliance & Legal, M13 Mobile Applications (server side only)** (see the module notes for what is still open: the DTDC adapter is not written, and the assistant is rule-based rather than an AI model, WhatsApp has no adapter, and GST-portal lookup has no adapter).
+(modules M01–M16). **Implemented so far: M01 Homepage, M02 Product Catalogue & Search, M03 User Management & Roles, M04 Cart & Checkout, M05 Order Management, M06 Payments, M07 Shipping & Delivery, M08 Support Chatbot, M09 Admin Dashboard & Analytics, M10 Notifications & Messaging, M11 B2B / Business Buyers, M12 Compliance & Legal, M13 Mobile Applications (server side only)** (see the module notes for what is still open: no live courier adapter is written, the assistant is rule-based rather than an AI model, and GST-portal lookup has no adapter).
 
 | | |
 |---|---|
@@ -32,10 +32,12 @@ Redis is optional on one machine: if it is not reachable (or `REDIS_URL` is empt
 .venv\Scripts\python -m alembic upgrade head              # create tables
 .venv\Scripts\python -m seed.seed_run --reset             # sample catalogue, deals, reviews and staff accounts
 .venv\Scripts\python -m uvicorn main:app --reload         # http://localhost:8000/api/v1/docs
-.venv\Scripts\python -m pytest                            # 455 tests; each test module gets its own throw-away database
+.venv\Scripts\python -m pytest                            # the whole suite; each test module gets its own throw-away database
 ```
 
 On macOS/Linux use `.venv/bin/python`.
+
+For larger, realistic test data (profiles, edge cases, a year of orders, reset) use `python -m cli seed`; see [docs/seed-data.md](docs/seed-data.md). Development, test and staging only.
 
 Admin endpoints (`/api/v1/admin/**`) need a **staff session**. The development seed creates staff (password `AeroPartHub@123`, never
 seeded in production): `owner@aeroparthub.co`, `inventory@aeroparthub.co`, `orders@aeroparthub.co`, `support@aeroparthub.co`, `ops@aeroparthub.co`.
@@ -68,7 +70,7 @@ utils/                       exceptions + exception_handlers, jwt_util, security
 jobs/                        background and admin jobs, one file per module (order_job.py, notification_job.py …) + job_registry.py
 modules/<module>/            <module>_router.py (HTTP) · <module>_service.py (business logic) · <module>_repo.py (all database access, SQLAlchemy ORM)
                              · <module>_dto.py (request and response models) · <module>_exceptions.py · extra <module>_<topic>_service.py files
-seed/                        development data (seed_run.py, seed_data.py)
+seed/                        development data (seed_run.py, seed_data.py) · generator/ for `python -m cli seed`
 tests/                       pytest, one file per area; STRICT_RESPONSES makes every JSON response prove it fits its response DTO
 docs/                        api/, design/, modules/M01…M13, REMAINING-WORK.md
 scripts/                     dev_db.py (embedded Postgres), smoke_checkout.py, export_openapi.py, gen_ts_types.py (frontend types),
@@ -88,7 +90,7 @@ Modules: `auth` `user` `staff` `catalogue` `storefront` `checkout` (cart, coupon
 
 Patterns in use (see [class design](docs/design/class-diagram.md)): Singleton (`Database`, `AppConfig`), Unit of Work with
 after-commit hooks, Factory + Adapter (`EmailChannelFactory`, `SocialProviderFactory`), State (staff lifecycle), Strategy-ready
-services, transactional audit and an email outbox. The DTDC adapter needs DTDC's API documentation and credentials (see the M07 notes).
+services, transactional audit and an email outbox. A live courier adapter needs the courier's API documentation and credentials (see the M07 notes).
 
 ## Endpoints
 

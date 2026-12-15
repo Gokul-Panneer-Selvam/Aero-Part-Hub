@@ -9279,7 +9279,7 @@
     "tags": [
      "Admin Orders"
     ],
-    "summary": "Record a tracking update by hand (the DTDC feed arrives with M07)",
+    "summary": "Record a tracking update by hand (until a courier feed is connected)",
     "operationId": "shipment_event_api_v1_admin_orders__order_number__shipments__shipment_id__events_post",
     "parameters": [
      {
@@ -11099,13 +11099,13 @@
     }
    }
   },
-  "/api/v1/webhooks/dtdc": {
+  "/api/v1/webhooks/courier": {
    "post": {
     "tags": [
      "Webhooks"
     ],
     "summary": "Courier tracking updates. The adapter for the configured courier parses the body; duplicates are ignored",
-    "operationId": "carrier_webhook_api_v1_webhooks_dtdc_post",
+    "operationId": "carrier_webhook_api_v1_webhooks_courier_post",
     "parameters": [
      {
       "name": "x-aeroparthub-webhook-key",
@@ -13474,8 +13474,7 @@
         {
          "enum": [
           "email",
-          "push",
-          "whatsapp"
+          "push"
          ],
          "type": "string"
         },
@@ -23755,12 +23754,11 @@
        "type": "string",
        "enum": [
         "email",
-        "push",
-        "whatsapp"
+        "push"
        ]
       },
       "type": "array",
-      "maxItems": 3,
+      "maxItems": 2,
       "minItems": 1,
       "title": "Channels"
      },
@@ -28555,16 +28553,6 @@
         "type": "null"
        }
       ]
-     },
-     "whatsapp": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/CreateBroadcastOutMetricsByChannelWhatsapp"
-       },
-       {
-        "type": "null"
-       }
-      ]
      }
     },
     "type": "object",
@@ -28675,59 +28663,6 @@
      "bounced"
     ],
     "title": "CreateBroadcastOutMetricsByChannelPush"
-   },
-   "CreateBroadcastOutMetricsByChannelWhatsapp": {
-    "properties": {
-     "total": {
-      "type": "integer",
-      "title": "Total"
-     },
-     "queued": {
-      "type": "integer",
-      "title": "Queued"
-     },
-     "sent": {
-      "type": "integer",
-      "title": "Sent"
-     },
-     "skipped": {
-      "type": "integer",
-      "title": "Skipped"
-     },
-     "failed": {
-      "type": "integer",
-      "title": "Failed"
-     },
-     "delivered": {
-      "type": "integer",
-      "title": "Delivered"
-     },
-     "opened": {
-      "type": "integer",
-      "title": "Opened"
-     },
-     "clicked": {
-      "type": "integer",
-      "title": "Clicked"
-     },
-     "bounced": {
-      "type": "integer",
-      "title": "Bounced"
-     }
-    },
-    "type": "object",
-    "required": [
-     "total",
-     "queued",
-     "sent",
-     "skipped",
-     "failed",
-     "delivered",
-     "opened",
-     "clicked",
-     "bounced"
-    ],
-    "title": "CreateBroadcastOutMetricsByChannelWhatsapp"
    },
    "CreateBroadcastOutMetricsTotals": {
     "properties": {
@@ -29451,16 +29386,6 @@
       ],
       "title": "Haspassword"
      },
-     "preferences": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/CurrentSessionOutUserPreferences"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
      "roles": {
       "anyOf": [
        {
@@ -29529,19 +29454,6 @@
      "label"
     ],
     "title": "CurrentSessionOutUserNavigationItem"
-   },
-   "CurrentSessionOutUserPreferences": {
-    "properties": {
-     "notificationChannel": {
-      "type": "string",
-      "title": "Notificationchannel"
-     }
-    },
-    "type": "object",
-    "required": [
-     "notificationChannel"
-    ],
-    "title": "CurrentSessionOutUserPreferences"
    },
    "CustomerOrdersOut": {
     "properties": {
@@ -29977,10 +29889,6 @@
       "type": "string",
       "title": "Accounttype"
      },
-     "notificationChannel": {
-      "type": "string",
-      "title": "Notificationchannel"
-     },
      "createdAt": {
       "type": "string",
       "title": "Createdat"
@@ -29996,7 +29904,6 @@
      "fullName",
      "email",
      "accountType",
-     "notificationChannel",
      "createdAt",
      "lastLoginAt"
     ],
@@ -31565,16 +31472,6 @@
         "type": "null"
        }
       ]
-     },
-     "whatsapp": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/GetBroadcastOutMetricsByChannelWhatsapp"
-       },
-       {
-        "type": "null"
-       }
-      ]
      }
     },
     "type": "object",
@@ -31685,59 +31582,6 @@
      "bounced"
     ],
     "title": "GetBroadcastOutMetricsByChannelPush"
-   },
-   "GetBroadcastOutMetricsByChannelWhatsapp": {
-    "properties": {
-     "total": {
-      "type": "integer",
-      "title": "Total"
-     },
-     "queued": {
-      "type": "integer",
-      "title": "Queued"
-     },
-     "sent": {
-      "type": "integer",
-      "title": "Sent"
-     },
-     "skipped": {
-      "type": "integer",
-      "title": "Skipped"
-     },
-     "failed": {
-      "type": "integer",
-      "title": "Failed"
-     },
-     "delivered": {
-      "type": "integer",
-      "title": "Delivered"
-     },
-     "opened": {
-      "type": "integer",
-      "title": "Opened"
-     },
-     "clicked": {
-      "type": "integer",
-      "title": "Clicked"
-     },
-     "bounced": {
-      "type": "integer",
-      "title": "Bounced"
-     }
-    },
-    "type": "object",
-    "required": [
-     "total",
-     "queued",
-     "sent",
-     "skipped",
-     "failed",
-     "delivered",
-     "opened",
-     "clicked",
-     "bounced"
-    ],
-    "title": "GetBroadcastOutMetricsByChannelWhatsapp"
    },
    "GetBroadcastOutMetricsTotals": {
     "properties": {
@@ -32675,9 +32519,6 @@
      "hasPassword": {
       "type": "boolean",
       "title": "Haspassword"
-     },
-     "preferences": {
-      "$ref": "#/components/schemas/GetMeOutPreferences"
      }
     },
     "type": "object",
@@ -32688,23 +32529,9 @@
      "emailVerified",
      "accountType",
      "memberSince",
-     "hasPassword",
-     "preferences"
+     "hasPassword"
     ],
     "title": "GetMeOut"
-   },
-   "GetMeOutPreferences": {
-    "properties": {
-     "notificationChannel": {
-      "type": "string",
-      "title": "Notificationchannel"
-     }
-    },
-    "type": "object",
-    "required": [
-     "notificationChannel"
-    ],
-    "title": "GetMeOutPreferences"
    },
    "GetOfferOut": {
     "properties": {
@@ -32872,17 +32699,12 @@
      "push": {
       "type": "boolean",
       "title": "Push"
-     },
-     "whatsapp": {
-      "type": "boolean",
-      "title": "Whatsapp"
      }
     },
     "type": "object",
     "required": [
      "email",
-     "push",
-     "whatsapp"
+     "push"
     ],
     "title": "GetPreferencesOutAvailableChannels"
    },
@@ -32923,17 +32745,12 @@
      "push": {
       "type": "boolean",
       "title": "Push"
-     },
-     "whatsapp": {
-      "type": "boolean",
-      "title": "Whatsapp"
      }
     },
     "type": "object",
     "required": [
      "email",
-     "push",
-     "whatsapp"
+     "push"
     ],
     "title": "GetPreferencesOutMarketing"
    },
@@ -33894,9 +33711,6 @@
      "hasPassword": {
       "type": "boolean",
       "title": "Haspassword"
-     },
-     "preferences": {
-      "$ref": "#/components/schemas/GoogleOutUserPreferences"
      }
     },
     "type": "object",
@@ -33907,23 +33721,9 @@
      "emailVerified",
      "accountType",
      "memberSince",
-     "hasPassword",
-     "preferences"
+     "hasPassword"
     ],
     "title": "GoogleOutUser"
-   },
-   "GoogleOutUserPreferences": {
-    "properties": {
-     "notificationChannel": {
-      "type": "string",
-      "title": "Notificationchannel"
-     }
-    },
-    "type": "object",
-    "required": [
-     "notificationChannel"
-    ],
-    "title": "GoogleOutUserPreferences"
    },
    "GstReportOut": {
     "properties": {
@@ -38763,9 +38563,6 @@
      "hasPassword": {
       "type": "boolean",
       "title": "Haspassword"
-     },
-     "preferences": {
-      "$ref": "#/components/schemas/LoginOutUserPreferences"
      }
     },
     "type": "object",
@@ -38776,23 +38573,9 @@
      "emailVerified",
      "accountType",
      "memberSince",
-     "hasPassword",
-     "preferences"
+     "hasPassword"
     ],
     "title": "LoginOutUser"
-   },
-   "LoginOutUserPreferences": {
-    "properties": {
-     "notificationChannel": {
-      "type": "string",
-      "title": "Notificationchannel"
-     }
-    },
-    "type": "object",
-    "required": [
-     "notificationChannel"
-    ],
-    "title": "LoginOutUserPreferences"
    },
    "MediaRefOut": {
     "properties": {
@@ -42445,17 +42228,6 @@
        }
       ],
       "title": "Marketingpush"
-     },
-     "marketingWhatsapp": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Marketingwhatsapp"
      }
     },
     "additionalProperties": false,
@@ -42513,17 +42285,12 @@
      "push": {
       "type": "boolean",
       "title": "Push"
-     },
-     "whatsapp": {
-      "type": "boolean",
-      "title": "Whatsapp"
      }
     },
     "type": "object",
     "required": [
      "email",
-     "push",
-     "whatsapp"
+     "push"
     ],
     "title": "PreviewBroadcastOutAvailableChannels"
    },
@@ -42666,16 +42433,6 @@
         "type": "null"
        }
       ]
-     },
-     "whatsapp": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/PreviewBroadcastOutPreviewsWhatsapp"
-       },
-       {
-        "type": "null"
-       }
-      ]
      }
     },
     "type": "object",
@@ -42729,27 +42486,6 @@
      "url"
     ],
     "title": "PreviewBroadcastOutPreviewsPush"
-   },
-   "PreviewBroadcastOutPreviewsWhatsapp": {
-    "properties": {
-     "template": {
-      "type": "string",
-      "title": "Template"
-     },
-     "values": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "title": "Values"
-     }
-    },
-    "type": "object",
-    "required": [
-     "template",
-     "values"
-    ],
-    "title": "PreviewBroadcastOutPreviewsWhatsapp"
    },
    "PreviewBroadcastOutWarningsItem": {
     "properties": {
@@ -44755,21 +44491,6 @@
        }
       ],
       "title": "Alternatephone"
-     },
-     "notificationChannel": {
-      "anyOf": [
-       {
-        "type": "string",
-        "enum": [
-         "email",
-         "whatsapp"
-        ]
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Notificationchannel"
      }
     },
     "additionalProperties": false,
@@ -45043,17 +44764,12 @@
      "push": {
       "type": "boolean",
       "title": "Push"
-     },
-     "whatsapp": {
-      "type": "boolean",
-      "title": "Whatsapp"
      }
     },
     "type": "object",
     "required": [
      "email",
-     "push",
-     "whatsapp"
+     "push"
     ],
     "title": "PutPreferencesOutAvailableChannels"
    },
@@ -45094,17 +44810,12 @@
      "push": {
       "type": "boolean",
       "title": "Push"
-     },
-     "whatsapp": {
-      "type": "boolean",
-      "title": "Whatsapp"
      }
     },
     "type": "object",
     "required": [
      "email",
-     "push",
-     "whatsapp"
+     "push"
     ],
     "title": "PutPreferencesOutMarketing"
    },
@@ -45986,9 +45697,6 @@
      "hasPassword": {
       "type": "boolean",
       "title": "Haspassword"
-     },
-     "preferences": {
-      "$ref": "#/components/schemas/RegisterCompleteOutUserPreferences"
      }
     },
     "type": "object",
@@ -45999,23 +45707,9 @@
      "emailVerified",
      "accountType",
      "memberSince",
-     "hasPassword",
-     "preferences"
+     "hasPassword"
     ],
     "title": "RegisterCompleteOutUser"
-   },
-   "RegisterCompleteOutUserPreferences": {
-    "properties": {
-     "notificationChannel": {
-      "type": "string",
-      "title": "Notificationchannel"
-     }
-    },
-    "type": "object",
-    "required": [
-     "notificationChannel"
-    ],
-    "title": "RegisterCompleteOutUserPreferences"
    },
    "RegisterMyDeviceOut": {
     "properties": {
@@ -53708,9 +53402,6 @@
      "hasPassword": {
       "type": "boolean",
       "title": "Haspassword"
-     },
-     "preferences": {
-      "$ref": "#/components/schemas/UpdateMeOutPreferences"
      }
     },
     "type": "object",
@@ -53722,23 +53413,9 @@
      "alternatePhone",
      "accountType",
      "memberSince",
-     "hasPassword",
-     "preferences"
+     "hasPassword"
     ],
     "title": "UpdateMeOut"
-   },
-   "UpdateMeOutPreferences": {
-    "properties": {
-     "notificationChannel": {
-      "type": "string",
-      "title": "Notificationchannel"
-     }
-    },
-    "type": "object",
-    "required": [
-     "notificationChannel"
-    ],
-    "title": "UpdateMeOutPreferences"
    },
    "UploadEvidenceOut": {
     "properties": {

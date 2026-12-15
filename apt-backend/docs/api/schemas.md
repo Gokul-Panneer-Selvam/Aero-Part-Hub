@@ -49,7 +49,6 @@ All amounts are integer **paise** (`…Paise`). Timestamps are UTC ISO‑8601. `
   "phone": "+919876543210", "phoneVerified": true, "alternatePhone": "",
   "accountType": "b2c",                      // b2c | b2b (derived from GSTIN history)
   "gstin": null, "memberSince": "2024-01-12T00:00:00Z",
-  "preferences": { "notificationChannel": "whatsapp" },   // whatsapp | email
   "avatarUrl": null }
 
 // StaffUser  (never contains permissions the caller could edit)
@@ -201,7 +200,7 @@ CartTotals = { "itemCount": 3, "subtotalPaise": 747000, "discountPaise": 74700,
                "gstRatePercent": 18, "cgstPaise": 18992, "sgstPaise": 18991, "igstPaise": 0, "linePaise": 249000 } ],
   "supply": "intra_state",                        // intra_state | inter_state (from place-of-supply rules)
   "subtotalPaise": 249000, "discountPaise": 0, "shippingPaise": 0, "taxPaise": 37983, "totalPaise": 249000,
-  "shipping": { "carrier": "dtdc", "serviceable": true, "etaDays": { "min": 3, "max": 6 } },
+  "shipping": { "carrier": "courier", "serviceable": true, "etaDays": { "min": 3, "max": 6 } },
   "b2b": false, "warnings": [ … ], "expiresAt": "…"    // preview token validity
 }
 
@@ -217,7 +216,7 @@ CartTotals = { "itemCount": 3, "subtotalPaise": 747000, "discountPaise": 74700,
 { "id": "ord_…", "orderNumber": "ZP-240831", "status": "shipped", "paymentStatus": "paid",
   "placedAt": "…", "totalPaise": 2148000, "itemCount": 2, "b2b": false,
   "thumbnail": MediaRef, "headline": "AeroForge X5 FPV Racing Drone + 1 more",
-  "tracking": { "carrier": "dtdc", "awb": "D12374820", "status": "in_transit" } | null }
+  "tracking": { "carrier": "courier", "awb": "D12374820", "status": "in_transit" } | null }
 
 // OrderDetail (customer view)
 {
@@ -252,7 +251,7 @@ OrderEvent = { "id": "ore_…", "from": "processing", "to": "packed", "actor": S
   "amountPaise": 2148000, "currency": "INR", "prefill": { "name": "…", "email": "…", "contact": "…" } }
 
 // Shipment
-{ "id": "shp_…", "orderId": "ord_…", "carrier": "dtdc", "awb": "D12374820", "trackingUrl": "…",
+{ "id": "shp_…", "orderId": "ord_…", "carrier": "courier", "awb": "D12374820", "trackingUrl": "…",
   "status": "in_transit", "labelUrl": "…" /* admin only */, "packages": [ { "weightGrams": 800, "lines": [ { "orderLineId": "orl_…", "quantity": 1 } ] } ],
   "events": [ { "id": "she_…", "status": "picked_up", "location": "Bengaluru", "at": "…" } ],
   "estimatedDeliveryOn": "2026-11-18" }

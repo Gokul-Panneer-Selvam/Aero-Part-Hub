@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  Bell, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Heart, Home, LifeBuoy, LockKeyhole, LogOut, Mail, MapPin,
-  MessageSquareText, Package, Phone, Plus, Settings, ShieldCheck, UserRound, X,
+  CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Heart, Home, LifeBuoy, LockKeyhole, LogOut, Mail, MapPin,
+  Package, Phone, Plus, Settings, ShieldCheck, UserRound, X,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { AddressInput } from "@aeroparthub/api-client";
@@ -16,7 +16,6 @@ import { routes } from "@/lib/routes";
 
 const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 const blankAddress: AddressInput = { recipient: "", phone: "", line1: "", line2: "", city: "", state: "", postalCode: "", type: "home", isDefault: false };
-type Channel = "email" | "whatsapp";
 
 export function AccountPage() {
   const nav = useNav();
@@ -57,11 +56,6 @@ export function AccountPage() {
   }
 
   const initials = profile.fullName.split(/\s+/).map((w) => w.charAt(0)).slice(0, 2).join("").toUpperCase();
-  const channel = (profile.preferences.notificationChannel as Channel) ?? "email";
-  const channels: { key: Channel; label: string; detail: string; Icon: typeof Mail }[] = [
-    { key: "whatsapp", label: "WhatsApp Updates", detail: `Order and account updates to ${profile.phone ?? "your phone"}`, Icon: MessageSquareText },
-    { key: "email", label: "Email Updates", detail: `Order and account updates to ${profile.email}`, Icon: Mail },
-  ];
   const fail = (e: unknown) => { setFormErrors(fieldErrors(e)); showToast(errorMessage(e)); };
 
   const beginAddress = (address?: (typeof addresses)[number]) => {
@@ -214,37 +208,21 @@ export function AccountPage() {
             </div>
           </section>
 
-          <div className="za-account-bottom-grid">
-            <section className="za-card za-account-section" id="za-account-notifications">
-              <div className="za-card-head"><div className="za-account-section-title"><Bell size={20} /><span><h2>Notification Preferences</h2><small>Choose one preferred channel for receiving account and order updates from AeroPartHub.</small></span></div></div>
-              <div className="za-card-body za-account-preferences" role="radiogroup" aria-label="Preferred notification channel">
-                {channels.map(({ key, label, detail, Icon }) => (
-                  <label className={`za-account-preference-row${channel === key ? " selected" : ""}`} key={key}>
-                    <span className="za-account-preference-icon"><Icon size={18} /></span>
-                    <span className="za-account-preference-copy"><strong>{label}</strong><small>{detail}</small></span>
-                    <input type="radio" name="account-notification-channel" value={key} checked={channel === key} onChange={() => updateProfile.mutate({ notificationChannel: key }, { onSuccess: () => showToast("Notification preference saved."), onError: fail })} />
-                  </label>
-                ))}
-                <small className="za-account-saved-note">Your selection is saved to your account.</small>
-              </div>
-            </section>
-
-            <section className="za-card za-account-section" id="za-account-security">
-              <div className="za-card-head"><div className="za-account-section-title"><ShieldCheck size={20} /><span><h2>Account Security</h2><small>Keep your account safe and secure</small></span></div></div>
-              <div className="za-card-body za-account-security-body">
-                {!passwordOpen ? (
-                  <button className="za-account-security-row" type="button" onClick={() => setPasswordOpen(true)}><span><LockKeyhole size={15} /><strong>Change Password</strong></span><ChevronRight size={15} /></button>
-                ) : (
-                  <form className="za-account-password-form" onSubmit={submitPassword}>
-                    <label className="za-account-field"><span>Current password</span><input required type="password" autoComplete="current-password" value={password.current} onChange={(e) => setPassword({ ...password, current: e.target.value })} /></label>
-                    <label className="za-account-field"><span>New password</span><input required type="password" minLength={8} autoComplete="new-password" value={password.next} onChange={(e) => setPassword({ ...password, next: e.target.value })} /></label>
-                    <label className="za-account-field"><span>Confirm new password</span><input required type="password" minLength={8} autoComplete="new-password" value={password.confirm} onChange={(e) => setPassword({ ...password, confirm: e.target.value })} /></label>
-                    <div className="za-account-form-actions"><PageButton primary>Save Password</PageButton><PageButton onClick={() => { setPasswordOpen(false); setPassword({ current: "", next: "", confirm: "" }); }}>Cancel</PageButton></div>
-                  </form>
-                )}
-              </div>
-            </section>
-          </div>
+          <section className="za-card za-account-section" id="za-account-security">
+            <div className="za-card-head"><div className="za-account-section-title"><ShieldCheck size={20} /><span><h2>Account Security</h2><small>Keep your account safe and secure</small></span></div></div>
+            <div className="za-card-body za-account-security-body">
+              {!passwordOpen ? (
+                <button className="za-account-security-row" type="button" onClick={() => setPasswordOpen(true)}><span><LockKeyhole size={15} /><strong>Change Password</strong></span><ChevronRight size={15} /></button>
+              ) : (
+                <form className="za-account-password-form" onSubmit={submitPassword}>
+                  <label className="za-account-field"><span>Current password</span><input required type="password" autoComplete="current-password" value={password.current} onChange={(e) => setPassword({ ...password, current: e.target.value })} /></label>
+                  <label className="za-account-field"><span>New password</span><input required type="password" minLength={8} autoComplete="new-password" value={password.next} onChange={(e) => setPassword({ ...password, next: e.target.value })} /></label>
+                  <label className="za-account-field"><span>Confirm new password</span><input required type="password" minLength={8} autoComplete="new-password" value={password.confirm} onChange={(e) => setPassword({ ...password, confirm: e.target.value })} /></label>
+                  <div className="za-account-form-actions"><PageButton primary>Save Password</PageButton><PageButton onClick={() => { setPasswordOpen(false); setPassword({ current: "", next: "", confirm: "" }); }}>Cancel</PageButton></div>
+                </form>
+              )}
+            </div>
+          </section>
         </div>
       </div>
     </>

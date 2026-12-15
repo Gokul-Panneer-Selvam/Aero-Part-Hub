@@ -92,7 +92,7 @@ class Settings(BaseSettings):
     preorder_max_quantity: int = 10
     payment_window_minutes: int = 30  # how long stock is held for an unpaid order
     coupon_applies_to_deal_items: bool = False  # business decision: do coupons stack on top of deal prices?
-    shipping_provider: str = "ratecard"  # ratecard | dtdc (M07)
+    shipping_provider: str = "ratecard"  # ratecard; a courier with an API registers its own adapter (M07)
     default_weight_grams: int = 500
     carrier_tracking_url_template: str = ""  # e.g. https://carrier.example/track?awb={awb}; used when the carrier gives no link
     carrier_webhook_key: str = ""  # shared secret the carrier sends in X-AeroPartHub-Webhook-Key
@@ -143,7 +143,6 @@ class Settings(BaseSettings):
     push_provider: str = "console"  # console | memory | expo | none
     expo_push_url: str = "https://exp.host/--/api/v2/push/send"
     expo_access_token: str = ""
-    whatsapp_provider: str = "none"  # none | console | memory. No WhatsApp Business adapter yet: needs the account, templates and API access
     notification_webhook_secret: str = ""  # HMAC key for delivery receipts from the email provider
     notification_retention_days: int = 90
     notification_dispatch_batch: int = 500

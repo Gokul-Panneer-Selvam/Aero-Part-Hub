@@ -11,7 +11,7 @@ import { Button, Card } from "@/components/ui";
 export default function Account() {
   const router = useRouter();
   const showToast = useUiStore((s) => s.showToast);
-  const { profile, addresses, notificationChannel, updateProfile, setNotificationChannel, removeAddress, setDefaultAddress } = useAccountStore();
+  const { profile, addresses, updateProfile, removeAddress, setDefaultAddress } = useAccountStore();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(profile);
   const [pwOpen, setPwOpen] = useState(false);
@@ -65,16 +65,6 @@ export default function Account() {
       </Card>
 
       <Card style={{ gap: 10 }}>
-        <View style={styles.titleRow}><Feather name="bell" size={20} color={colors.violet} /><View style={{ flex: 1 }}><Text style={styles.h2}>Notification Preferences</Text><Text style={styles.sub}>Choose one preferred channel for account and order updates.</Text></View></View>
-        {([["whatsapp", "WhatsApp Updates", `Order and account updates to ${profile.mobile}`], ["email", "Email Updates", `Order and account updates to ${profile.email}`]] as const).map(([key, label, detail]) => (
-          <Pressable key={key} onPress={() => setNotificationChannel(key)} style={[styles.pref, notificationChannel === key && { borderColor: colors.violet, backgroundColor: colors.violetBg }]} accessibilityRole="radio" accessibilityState={{ selected: notificationChannel === key }}>
-            <Feather name={notificationChannel === key ? "check-circle" : "circle"} size={18} color={notificationChannel === key ? colors.violet : colors.muted} />
-            <View style={{ flex: 1 }}><Text style={{ fontWeight: "700", color: colors.ink }}>{label}</Text><Text style={styles.sub}>{detail}</Text></View>
-          </Pressable>
-        ))}
-      </Card>
-
-      <Card style={{ gap: 10 }}>
         <View style={styles.titleRow}><Feather name="shield" size={20} color={colors.violet} /><View style={{ flex: 1 }}><Text style={styles.h2}>Account Security</Text><Text style={styles.sub}>Keep your account safe and secure</Text></View></View>
         {!pwOpen ? <Button label="Change Password" icon="lock" variant="ghost" onPress={() => setPwOpen(true)} /> : (
           <View style={{ gap: 10 }}>
@@ -102,5 +92,4 @@ const styles = StyleSheet.create({
   address: { borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, padding: 12, gap: 2, backgroundColor: colors.surfaceTint },
   default: { fontSize: 10, fontWeight: "700", color: colors.violet, backgroundColor: colors.violetBg, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: "hidden" },
   link: { fontSize: 12, fontWeight: "700", color: colors.violet },
-  pref: { flexDirection: "row", gap: 12, alignItems: "center", borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, padding: 12 },
 });

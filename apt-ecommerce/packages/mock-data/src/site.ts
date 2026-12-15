@@ -1,4 +1,4 @@
-import type { Address, ChatMessage, HeroConfig, HomeCategory, NotificationChannel, UserProfile } from "@aeroparthub/types";
+import type { Address, ChatMessage, HeroConfig, HomeCategory, UserProfile } from "@aeroparthub/types";
 
 export const STORE_TAGLINE = "Wholesale, unlocked for everyone.";
 export const SUPPORT_EMAIL = "support@aeroparthub.co";
@@ -60,7 +60,6 @@ export const SEED_ADDRESSES: Address[] = [
   { id: 3, recipient: "Arjun Mehta", phone: "+91 98765 43210", line1: "789 Business Hub", line2: "", city: "Bengaluru", state: "Karnataka", postalCode: "560068", type: "Warehouse", isDefault: false },
 ];
 
-export const SEED_NOTIFICATION_CHANNEL: NotificationChannel = "whatsapp";
 export const SEED_WISHLIST = [3, 6];
 export const SEED_CART: Record<number, number> = { 2: 1 };
 
@@ -75,5 +74,5 @@ export const POLICIES: Record<string, Policy> = {
   DGCA: { title: "Drone & DGCA guidance", summary: "Fly responsibly. Rules depend on drone class, location, weight, and intended use.", details: ["Check the latest DGCA Digital Sky requirements before every flight.", "Verify airspace zones and local permissions for your location.", "Registration, pilot certification, and remote pilot requirements may apply.", "Product listing notes are guidance only; consult official DGCA sources for current rules."] },
   Privacy: { title: "Privacy policy", summary: "We use account, order, and support information to operate the AeroPartHub store and care for your purchases.", details: ["We collect profile details, saved addresses, orders, and support conversations.", "Payment credentials are handled by Razorpay; raw card data is not stored by AeroPartHub.", "You can request access, correction, or deletion of personal information.", "Chatbot history is retained with linked support tickets for service and audit."] },
   Returns: { title: "Replacement policy", summary: "Eligible items can be reviewed for replacement within 7 days of delivery.", details: ["Items should be returned in original condition with included accessories.", "Replacement approval is reviewed by the AeroPartHub team.", "The current workflow supports replacement only; refunds are not available here.", "Start from Orders & tracking and include photos or details that explain the issue."] },
-  Shipping: { title: "Shipping policy", summary: "Standard delivery is fulfilled through DTDC. Availability and shipping charge depend on pincode and package weight.", details: ["Pincode serviceability is checked during checkout.", "Estimated delivery is shown before payment; tracking is shared at dispatch.", "Shipping charges are shown at checkout and may vary by pincode and package weight.", "Online payment is completed securely before the order is placed."] },
+  Shipping: { title: "Shipping policy", summary: "Standard delivery is fulfilled by courier. Availability and shipping charge depend on pincode and package weight.", details: ["Pincode serviceability is checked during checkout.", "Estimated delivery is shown before payment; tracking is shared at dispatch.", "Shipping charges are shown at checkout and may vary by pincode and package weight.", "Online payment is completed securely before the order is placed."] },
 };

@@ -1,21 +1,19 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { Address, NotificationChannel, UserProfile } from "@aeroparthub/types";
-import { SEED_ADDRESSES, SEED_NOTIFICATION_CHANNEL, SEED_PROFILE } from "@aeroparthub/mock-data";
+import type { Address, UserProfile } from "@aeroparthub/types";
+import { SEED_ADDRESSES, SEED_PROFILE } from "@aeroparthub/mock-data";
 import { persistStorage, registerPersistedStore } from "./storage";
 
 type AccountState = {
   profile: UserProfile;
   avatar: string | null;
   addresses: Address[];
-  notificationChannel: NotificationChannel;
   updateProfile: (profile: UserProfile) => void;
   setAvatar: (dataUrl: string | null) => void;
   /** Adds a new address (id 0) or updates an existing one. Returns the saved address id. */
   saveAddress: (address: Address) => number;
   removeAddress: (id: number) => void;
   setDefaultAddress: (id: number) => void;
-  setNotificationChannel: (channel: NotificationChannel) => void;
 };
 
 export const useAccountStore = create<AccountState>()(
@@ -24,7 +22,6 @@ export const useAccountStore = create<AccountState>()(
       profile: SEED_PROFILE,
       avatar: null,
       addresses: SEED_ADDRESSES,
-      notificationChannel: SEED_NOTIFICATION_CHANNEL,
       updateProfile: (profile) => set({ profile }),
       setAvatar: (avatar) => set({ avatar }),
       saveAddress: (address) => {
@@ -47,7 +44,6 @@ export const useAccountStore = create<AccountState>()(
           return { addresses: remaining };
         }),
       setDefaultAddress: (id) => set((s) => ({ addresses: s.addresses.map((a) => ({ ...a, isDefault: a.id === id })) })),
-      setNotificationChannel: (notificationChannel) => set({ notificationChannel }),
     }),
     { name: "aeroparthub:account", storage: persistStorage(), skipHydration: true },
   ),

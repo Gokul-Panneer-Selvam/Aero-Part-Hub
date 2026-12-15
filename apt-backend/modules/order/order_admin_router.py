@@ -128,7 +128,7 @@ def ship_order(order_number: str, dto: ShipIn, ctx: AdminContext = Depends(requi
     return json_response(OrderViews(ctx.uow.session).admin_detail(order), 201)
 
 
-@router.post("/orders/{order_number}/shipments/{shipment_id}/events", tags=["Admin Orders"], summary="Record a tracking update by hand (the DTDC feed arrives with M07)", response_model=AdminOrderDetailOut)
+@router.post("/orders/{order_number}/shipments/{shipment_id}/events", tags=["Admin Orders"], summary="Record a tracking update by hand (until a courier feed is connected)", response_model=AdminOrderDetailOut)
 def shipment_event(order_number: str, shipment_id: str, dto: ShipmentEventIn, ctx: AdminContext = Depends(require_permission("shipments.manage"))):
     order = find_order(ctx.uow.session, order_number)
     shipment = OrderRepo(ctx.uow.session).get_shipment(shipment_id)

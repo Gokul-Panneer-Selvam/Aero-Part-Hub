@@ -164,18 +164,18 @@ export function OfferBroadcast() {
   };
   return (
     <>
-      <Heading title="Offer broadcast" subtitle="Send an offer to customers by email, WhatsApp or push notification." />
+      <Heading title="Offer broadcast" subtitle="Send an offer to customers by email or push notification." />
       <div className="adm-grid-2 adm-broadcast">
       <section className="adm-card"><div className="adm-card-head"><div><h2>Broadcast setup</h2><small>Choose an offer, channel and audience before sending.</small></div></div>
         <form className="za-card-body za-form-grid" onSubmit={submit}>
-          <div className="za-field"><label>Channel</label><select value={channel} onChange={(e) => setChannel(e.target.value as BroadcastChannel)}><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="push">Push notification</option></select></div>
+          <div className="za-field"><label>Channel</label><select value={channel} onChange={(e) => setChannel(e.target.value as BroadcastChannel)}><option value="email">Email</option><option value="push">Push notification</option></select></div>
           <div className="za-field"><label>Audience</label><select value={audience} onChange={(e) => setAudience(e.target.value)}><option>All customers</option><option>Business buyers</option><option>Abandoned-cart customers</option></select></div>
           <div className="za-field full"><label>Subject</label><input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="This week’s battery deals" /></div>
           <div className="za-field full"><label>Message</label><textarea value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Write the offer…" /></div>
           <div className="za-field full"><PageButton primary>Send broadcast <Send size={13} /></PageButton></div>
         </form>
       </section>
-        <section className="adm-card"><div className="adm-card-head"><div><h2>Message preview</h2><small>{channel === "email" ? "Email" : channel === "whatsapp" ? "WhatsApp" : "Push"} · {audience}</small></div></div><div className="adm-card-body adm-preview"><b>{subject || "Subject appears here"}</b><p>{message || "Your offer message appears here as customers will see it."}</p></div></section>
+        <section className="adm-card"><div className="adm-card-head"><div><h2>Message preview</h2><small>{channel === "email" ? "Email" : "Push"} · {audience}</small></div></div><div className="adm-card-body adm-preview"><b>{subject || "Subject appears here"}</b><p>{message || "Your offer message appears here as customers will see it."}</p></div></section>
       </div>
       <section className="adm-card adm-table-card">
         <div className="adm-card-head"><h2>History</h2><small>{history.length} sent</small></div>

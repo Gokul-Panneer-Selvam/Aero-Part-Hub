@@ -64,7 +64,7 @@ export function OrdersList() {
                     <td><Status>{o.status}</Status></td>
                     <td>{o.payment.includes("Razorpay") ? `Paid · ${o.payment.split("·")[1]?.trim() ?? "Online"}` : "Payment pending"}</td>
                     <td><span className="adm-type">{isBusiness(o.customer) ? "Business Buyer" : "B2C"}</span></td>
-                    <td>{o.track.includes("DTDC") ? <span className="adm-order-link">{o.track}</span> : o.track}</td>
+                    <td>{o.track.includes("Courier") ? <span className="adm-order-link">{o.track}</span> : o.track}</td>
                     <td><Link className="adm-mini" href={`/orders/${o.id}`} onClick={(e) => e.stopPropagation()}>View order</Link></td>
                   </tr>
                 ))}
@@ -135,7 +135,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
       <div className="adm-grid-2 adm-equal" style={{ marginTop: 14 }}>
         <section className="adm-card">
           <div className="adm-card-head"><div><h2>Shipping details</h2><small>Delivery and carrier tracking</small></div><Truck size={15} /></div>
-          <div className="adm-card-body adm-kv"><Field label="Shipping method">DTDC Standard</Field><Field label="Courier / tracking">{order.track}</Field></div>
+          <div className="adm-card-body adm-kv"><Field label="Shipping method">Standard</Field><Field label="Courier / tracking">{order.track}</Field></div>
         </section>
         <section className="adm-card">
           <div className="adm-card-head"><div><h2>Payment details</h2><small>Actual order charge and method</small></div><CreditCard size={15} /></div>

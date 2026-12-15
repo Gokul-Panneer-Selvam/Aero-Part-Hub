@@ -63,7 +63,6 @@ erDiagram
         text password_hash "argon2id"
         text account_type "b2c or b2b"
         text gstin
-        text notification_channel "whatsapp or email"
         text avatar_media_id FK
         text status "active, deleted_requested"
         timestamptz deleted_at
@@ -119,7 +118,7 @@ erDiagram
         text purpose "register, login, email_change, phone_change, storefront_apply"
         text subject_type
         text subject_id
-        text channel "email, sms, whatsapp"
+        text channel "email, sms"
         text recipient
         text code_hash
         int attempts
@@ -497,7 +496,7 @@ erDiagram
         text id PK
         text order_id FK
         text replacement_request_id FK "set for replacement shipments"
-        text carrier "dtdc"
+        text carrier "courier"
         text awb UK
         text tracking_url
         text status "created, picked_up, in_transit, out_for_delivery, delivered, exception, rto"
@@ -575,7 +574,7 @@ erDiagram
 Notes
 - At most one `paid` payment per order: partial unique index `payments(order_id) WHERE status = 'paid'`. `amount_paise` must equal `orders.total_paise`; a mismatch at webhook time raises `payment.amount_mismatch`.
 - `INVOICES` and `INVOICE_LINES` are **built once** from the order snapshot and never updated; the GST report reads only these tables. Numbers come from `INVOICE_SEQUENCES` (row-locked increment, gap-free per financial year).
-- `SHIPMENT_EVENTS.dedupe_key` makes DTDC webhook + poller idempotent.
+- `SHIPMENT_EVENTS.dedupe_key` makes courier webhook + poller idempotent.
 - `SHIPMENTS.replacement_request_id` lets replacement dispatches reuse shipping with no payment and no invoice.
 
 ---
@@ -720,7 +719,7 @@ erDiagram
     }
     BROADCASTS {
         text id PK
-        text channels "csv email, whatsapp"
+        text channels "csv email, push"
         jsonb audience
         int audience_size
         text subject
@@ -932,7 +931,7 @@ erDiagram
     }
     WEBHOOK_INBOX {
         text id PK
-        text provider "razorpay, dtdc, notification"
+        text provider "razorpay, courier, notification"
         text event_id
         jsonb payload
         text status "received, processed, failed, dead"
@@ -944,7 +943,7 @@ erDiagram
     NOTIFICATIONS {
         text id PK
         text template
-        text channel "email, whatsapp, sms"
+        text channel "email, sms"
         text recipient
         text customer_id FK
         text staff_id FK

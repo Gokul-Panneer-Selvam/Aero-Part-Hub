@@ -18,7 +18,6 @@ class NotificationPreference(Base):
     customer_id: Mapped[str] = mapped_column(Text, primary_key=True)
     marketing_email: Mapped[bool] = mapped_column(Boolean, nullable=False)
     marketing_push: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    marketing_whatsapp: Mapped[bool] = mapped_column(Boolean, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now(), onupdate=func.now())
 
 
@@ -28,7 +27,7 @@ class ConsentEvent(Base):
     __tablename__ = "consent_events"
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     customer_id: Mapped[str] = mapped_column(Text, nullable=False)
-    channel: Mapped[str] = mapped_column(Text, nullable=False)  # email | push | whatsapp
+    channel: Mapped[str] = mapped_column(Text, nullable=False)  # email | push
     granted: Mapped[bool] = mapped_column(Boolean, nullable=False)
     source: Mapped[str] = mapped_column(Text, nullable=False)  # profile | unsubscribe_link | complaint | admin
     at: Mapped[datetime] = mapped_column(TZ, server_default=func.clock_timestamp())

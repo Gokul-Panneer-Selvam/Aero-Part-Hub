@@ -56,7 +56,7 @@ def cart_delivery_check(request: Request, postal_code: str = POSTAL, uow: UnitOf
 MAX_WEBHOOK_BYTES = 1024 * 1024
 
 
-@router.post("/webhooks/dtdc", tags=["Webhooks"], summary="Courier tracking updates. The adapter for the configured courier parses the body; duplicates are ignored", response_model=CarrierWebhookOut)
+@router.post("/webhooks/courier", tags=["Webhooks"], summary="Courier tracking updates. The adapter for the configured courier parses the body; duplicates are ignored", response_model=CarrierWebhookOut)
 async def carrier_webhook(request: Request, x_aeroparthub_webhook_key: str | None = Header(default=None)):
     from starlette.concurrency import run_in_threadpool
 

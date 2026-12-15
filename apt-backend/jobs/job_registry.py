@@ -9,11 +9,12 @@ from jobs.marketing_job import DetectAbandonedJob
 from jobs.notification_job import PurgeNotificationsJob, SendBroadcastsJob, SendNotificationsJob
 from jobs.order_job import ExpireUnpaidJob, RefreshSalesStatsJob
 from jobs.payment_job import ReconcilePaymentsJob
+from jobs.seed_job import SeedJob
 from jobs.shipping_job import PollShipmentsJob
 
 JOBS: list[Job] = [
     CreateOwnerJob(), ExpireUnpaidJob(), SendNotificationsJob(), SendBroadcastsJob(), ReconcilePaymentsJob(), RunKnowledgeSyncJob(),
-    DetectAbandonedJob(), PollShipmentsJob(), RefreshSalesStatsJob(), PurgeNotificationsJob(), MarkPaidJob(),
+    DetectAbandonedJob(), PollShipmentsJob(), RefreshSalesStatsJob(), PurgeNotificationsJob(), MarkPaidJob(), SeedJob(),
 ]
 
 

@@ -30,9 +30,9 @@ Header `X-Razorpay-Signature` = HMAC-SHA256(rawBody, webhookSecret). Event ID fr
 
 Safety rules: amount mismatch → do **not** mark paid; flag `payment.amount_mismatch` for manual review. A late capture on an order already cancelled for timeout triggers an automatic refund and a staff alert. The client-side `/payments/{id}/verify` call is advisory; if it and the webhook disagree, the provider fetch decides.
 
-### 1.2 DTDC — `POST /webhooks/dtdc`
+### 1.2 Courier — `POST /webhooks/courier`
 
-Authentication: shared secret header `X-AeroPartHub-Webhook-Key` (rotated quarterly) + source-IP allow-list if DTDC provides one. Fallback: scheduled poller (every 30 min for open shipments) so tracking works even if webhooks fail.
+Authentication: shared secret header `X-AeroPartHub-Webhook-Key` (rotated quarterly) + source-IP allow-list if the courier provides one. Fallback: scheduled poller (every 30 min for open shipments) so tracking works even if webhooks fail.
 
 | Status from carrier | Shipment status | Order effect |
 |---|---|---|
@@ -46,7 +46,7 @@ Authentication: shared secret header `X-AeroPartHub-Webhook-Key` (rotated quarte
 
 Events are keyed by `(awb, status, carrierTimestamp)` for dedupe and appended to `shipment_events`.
 
-### 1.3 Notification providers (email / WhatsApp)
+### 1.3 Notification providers (email)
 
 `POST /webhooks/notifications/{provider}` — delivery receipts (`delivered`, `opened`, `clicked`, `bounced`, `failed`, `complained`). Provider signature verified per provider. Updates `notification.status` and broadcast / cart-offer metrics. Hard bounce or complaint suppresses that address from marketing sends.
 
@@ -79,7 +79,7 @@ Envelope:
 
 Key consumer reactions:
 
-- `order.placed` → email/WhatsApp confirmation, reserve stock (already done in tx), start payment-timeout timer.
+- `order.placed` → email confirmation, reserve stock (already done in tx), start payment-timeout timer.
 - `payment.succeeded` → confirmation + invoice number reservation, staff queue.
 - `order.packed` → issue **invoice** from the order snapshot (immutable).
 - `order.delivered` → open review eligibility and replacement window.
@@ -94,7 +94,7 @@ Key consumer reactions:
 | `webhook.process` | on insert | Process inbox rows |
 | `payment.expire` | every minute | Expire unpaid attempts past `retryUntil`; cancel order; release stock |
 | `reservation.sweep` | every 5 min | Safety net: release reservations of cancelled/expired orders |
-| `shipment.poll` | every 30 min | Poll DTDC for open shipments |
+| `shipment.poll` | every 30 min | Poll the courier for open shipments |
 | `cart.detect_abandoned` | every 15 min | Mark carts idle ≥ threshold (default 2 h) |
 | `cart_offer.expire` | hourly | Expire offers |
 | `deal.state` | every minute | Activate/expire deals by schedule |
@@ -111,4 +111,4 @@ All jobs are idempotent, take advisory locks to avoid double running, record run
 
 ## 4. Notification templates
 
-Transactional (always sent): OTP, order placed, payment failed/retry, packed, shipped (AWB + link), delivered, cancelled, refund processed, replacement requested/information needed/approved/rejected/shipped, staff invite, staff reset. Marketing (opt-in, unsubscribe link): cart offer, broadcast, back-in-stock. Channel follows the customer's preference (WhatsApp or email); email is the fallback; failures are retried once on the other channel for transactional messages.
+Transactional (always sent): OTP, order placed, payment failed/retry, packed, shipped (AWB + link), delivered, cancelled, refund processed, replacement requested/information needed/approved/rejected/shipped, staff invite, staff reset. Marketing (opt-in, unsubscribe link): cart offer, broadcast, back-in-stock. Email is the channel; failed sends are retried with backoff.

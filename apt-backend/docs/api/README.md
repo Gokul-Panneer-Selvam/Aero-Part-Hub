@@ -14,7 +14,7 @@
 | [schemas.md](./schemas.md) | Every request/response object (JSON) |
 | [customer-api.md](./customer-api.md) | Public catalogue, storefront content, auth, account, cart, checkout, payments, orders, replacements, reviews, quotes, assistant |
 | [admin-api.md](./admin-api.md) | Everything under `/api/v1/admin` — catalogue, storefront drafts, inventory, orders, marketing, support, staff, analytics, GST |
-| [webhooks-and-events.md](./webhooks-and-events.md) | Razorpay / DTDC / notification-provider webhooks, domain events, background jobs |
+| [webhooks-and-events.md](./webhooks-and-events.md) | Razorpay / courier / notification-provider webhooks, domain events, background jobs |
 | [frontend-integration.md](./frontend-integration.md) | Mapping from today's mock `ApiClient` to real endpoints, and the front-end changes the requirements force |
 | [openapi.generated.json](./openapi.generated.json) | **Exact** contract of the running API, written by `scripts/export_openapi.py`; the frontend types are generated from the same schema |
 | [AeroPartHub.postman_collection.json](./AeroPartHub.postman_collection.json) | Postman collection of every endpoint (import it, then follow its description); rebuild with `scripts/export_postman.py` |

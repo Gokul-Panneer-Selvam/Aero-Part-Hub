@@ -56,7 +56,6 @@ def customer_view(c: Customer) -> dict[str, Any]:
         "id": c.id, "fullName": c.full_name, "email": c.email, "emailVerified": c.email_verified_at is not None,
         "phone": c.phone, "alternatePhone": c.alternate_phone, "accountType": c.account_type, "gstin": c.gstin,
         "memberSince": c.created_at, "hasPassword": c.password_hash is not None,
-        "preferences": {"notificationChannel": c.notification_channel},
     }
 
 

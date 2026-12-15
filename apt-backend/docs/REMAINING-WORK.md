@@ -72,7 +72,7 @@ Migrations added: `0012_jwt_refresh_rotation`, `0013_object_storage`, `0014_drop
 ### 2.6 Owner decisions and settings
 - Rebrand assumptions to confirm: email domain `aeroparthub.co`, seeded staff `owner@aeroparthub.co` with password `AeroPartHub@123` (dev only), app scheme `aeroparthub://`, webhook header `X-AeroPartHub-Webhook-Key`, local Postgres user/db/volume renamed (an existing local `zeptron` database is not picked up), mobile bundle IDs not checked.
 - Folders `apt-backend`, `apt-ecommerce`, `apt-project-source` and the file `apt-backend-requirements.md` were left unrenamed on purpose; rename together later.
-- Open: DTDC courier adapter, Razorpay live credentials, staff email domain.
+- Open: live courier adapter, Razorpay live credentials, staff email domain.
 - Production settings to set: `JWT_SECRET`, `OTP_PEPPER`, `SIGNING_SECRET`, `CORS_ORIGINS`, secure cookies, `REDIS_URL`, `STORAGE_BACKEND=r2` with the R2 and CDN values, Razorpay keys (the start-up check refuses to run without them).
 - New env vars: `JWT_SECRET`, `JWT_ISSUER`, `ACCESS_TOKEN_MINUTES`, `REFRESH_REUSE_GRACE_SECONDS`, `REDIS_URL`, `CACHE_ENABLED`, `CACHE_PREFIX`, `STORAGE_BACKEND`, `PRIVATE_DIR`, `R2_*`, `CDN_BASE_URL`, `SIGNED_URL_TTL_SECONDS`, `AWS_SECRET_NAME`, `AWS_REGION`. `API_KEYS` no longer exists.
 

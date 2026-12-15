@@ -14,7 +14,7 @@ from clients.shipping_client import Booking, BookingRequest, RateCardCarrier, Sh
 
 
 class FakeCarrier(RateCardCarrier):
-    """A courier with an API, standing in for DTDC: books parcels, serves scans and sends webhooks."""
+    """A courier with an API, standing in for a real one: books parcels, serves scans and sends webhooks."""
 
     code = "fake"
     supports_booking = True
@@ -232,7 +232,7 @@ def test_staff_can_still_enter_a_tracking_number_by_hand_and_a_link_template_fil
     monkeypatch.setattr(AppConfig.get(), "carrier_tracking_url_template", "https://track.example.org/?awb={awb}")
     _, _, number, _ = packed_order(client, admin)
     sh = ship(client, admin, number, awb="HAND-1234").json()["data"]["shipments"][0]
-    assert sh["carrier"] == "dtdc" and sh["trackingUrl"] == "https://track.example.org/?awb=HAND-1234"
+    assert sh["carrier"] == "courier" and sh["trackingUrl"] == "https://track.example.org/?awb=HAND-1234"
     _, _, other, _ = packed_order(client, admin)
     sh = ship(client, admin, other, awb="HAND-5678", trackingUrl="https://own.example.com/5678").json()["data"]["shipments"][0]
     assert sh["trackingUrl"] == "https://own.example.com/5678"
@@ -246,7 +246,7 @@ def booked_order(client, admin, courier):
 
 
 def feed(client, events, key="webhook-key"):
-    return client.post(f"{API}/webhooks/dtdc", content=json.dumps({"events": events}), headers={"X-AeroPartHub-Webhook-Key": key, "Content-Type": "application/json"})
+    return client.post(f"{API}/webhooks/courier", content=json.dumps({"events": events}), headers={"X-AeroPartHub-Webhook-Key": key, "Content-Type": "application/json"})
 
 
 def event(awb, status, minutes_ago=1, **extra):
@@ -272,7 +272,7 @@ def test_webhook_is_authenticated_deduplicated_and_drives_the_order(client, admi
     assert d["status"] == "delivered" and d["shipments"][0]["status"] == "delivered" and len(mails(email, "order_delivered")) == 1
     assert [e["status"] for e in d["shipments"][0]["events"]].count("in_transit") == 2  # kept in the history
     assert feed(client, [{"awb": sh["awb"]}]).status_code == 400
-    assert client.post(f"{API}/webhooks/dtdc", content=b"not json", headers={"X-AeroPartHub-Webhook-Key": "webhook-key"}).status_code == 400
+    assert client.post(f"{API}/webhooks/courier", content=b"not json", headers={"X-AeroPartHub-Webhook-Key": "webhook-key"}).status_code == 400
 
 
 def test_scans_without_an_event_id_are_deduplicated_by_status_and_time(client, admin, courier, monkeypatch):

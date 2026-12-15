@@ -1,6 +1,6 @@
 """Order management domain operations (FR-039, FR-040, FR-042).
 
-`OrderWorkflowService` is the only place that moves an order forward. M06 (payments) calls `confirm_payment`; M07 (DTDC)
+`OrderWorkflowService` is the only place that moves an order forward. M06 (payments) calls `confirm_payment`; M07 (courier)
 calls `record_shipment_event` with `source="carrier"`; the admin routes call the rest.
 """
 from __future__ import annotations
@@ -188,7 +188,7 @@ class OrderWorkflowService:
         parcels = self._parcels(order, packages)
         label = label_type = None
         if awb:
-            carrier = carrier or "dtdc"
+            carrier = carrier or "courier"
         else:
             carrier, booking = self._book(order, "forward", parcels)
             awb, tracking_url, label, label_type = booking.awb, booking.tracking_url or tracking_url, booking.label, booking.label_content_type
@@ -207,7 +207,7 @@ class OrderWorkflowService:
     def add_reverse_pickup(self, order: Order, replacement_id: str, *, carrier: str | None, awb: str | None, tracking_url: str | None, parcels: list[Parcel]) -> Shipment:
         label = label_type = None
         if awb:
-            carrier = carrier or "dtdc"
+            carrier = carrier or "courier"
         else:
             carrier, booking = self._book(order, "reverse_pickup", parcels)
             awb, tracking_url, label, label_type = booking.awb, booking.tracking_url or tracking_url, booking.label, booking.label_content_type

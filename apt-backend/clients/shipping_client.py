@@ -3,9 +3,8 @@
 `RateCardCarrier` is the owner-configurable default: weight slabs, pincode zones and a blocklist stored in `site_settings`. It cannot
 book parcels or read tracking, so staff enter the courier and tracking number by hand (`supports_booking = False`).
 
-A courier with an API (DTDC) is one more adapter: implement the `ShippingCarrier` methods and register it with
-`ShippingCarrierFactory.register("dtdc", ...)`; nothing else in the order flow changes. The DTDC adapter itself is not written yet:
-it needs the contract, credentials and API documentation from DTDC (open decision in the backend requirements).
+A courier with an API is one more adapter: implement the `ShippingCarrier` methods and register it with
+`ShippingCarrierFactory.register("<name>", ...)`; nothing else in the order flow changes.
 """
 from __future__ import annotations
 
@@ -31,7 +30,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "volumetricDivisor": 5000,  # chargeable weight (kg) = max(actual, L*W*H cm / divisor); couriers differ, owner to confirm
     "zoneSurcharges": [],  # [{"label": "North-East", "prefixes": ["78", "79"], "extraPaise": 6000}] added to the weight charge
     "unserviceablePincodePrefixes": [],
-    "ownerApproved": False,  # placeholder rates until the owner confirms the DTDC contract (open decision)
+    "ownerApproved": False,  # placeholder rates until the owner confirms a courier contract (open decision)
 }
 
 
@@ -232,7 +231,7 @@ class RateCardCarrier:
 
 
 class ShippingCarrierFactory:
-    """Chooses the carrier from configuration. M07 registers the live DTDC adapter here."""
+    """Chooses the carrier from configuration. A live courier adapter is registered here."""
 
     _registry = {"ratecard": lambda session: RateCardCarrier(ShippingSettingsService(session).get())}
 

@@ -125,7 +125,6 @@ export type UserProfile = {
   alternateContact: string;
   accountType: "B2C" | "B2B";
 };
-export type NotificationChannel = "whatsapp" | "email";
 
 /* ───────────── Orders ───────────── */
 
