@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
 
@@ -336,16 +335,8 @@ class BedrockEngine:
         "4. Keep prices in INR (₹) exactly as given in the catalogue context.\n"
     )
 
-    def _build_system(self, catalog_items: list[dict[str, Any]], support_phone: str, *, streaming: bool) -> str:
+    def _build_system(self, catalog_items: list[dict[str, Any]], support_phone: str) -> str:
         catalog_json = json.dumps(catalog_items, ensure_ascii=False)
-        if streaming:
-            return (
-                self._SYSTEM_BASE
-                + f"Support phone: {support_phone}\n"
-                + "Write a helpful, concise natural-language reply first. Then at the very end on a new line, output strictly:\n"
-                + '[[META:{"kind":"recommend|clarify|text|no_answer","productIds":["..."],"needsStaff":false,"staffCategory":"other"}]]\n'
-                + f"Catalogue context:\n{catalog_json}"
-            )
         return (
             self._SYSTEM_BASE
             + f"Support phone: {support_phone}\n"
@@ -377,75 +368,9 @@ class BedrockEngine:
         candidates = _select_candidates(text, docs, AppConfig.get().bedrock_top_k)
         rows = live([d.product_id for d in candidates])
         catalog_items = _catalogue_prompt_context(candidates, rows)
-        system = self._build_system(catalog_items, support_phone, streaming=False)
+        system = self._build_system(catalog_items, support_phone)
         raw = BedrockClientFactory.create().converse(system, _bedrock_messages(history, text), max_tokens=AppConfig.get().bedrock_max_tokens)
         return _validate_reply(_parse_json_reply(raw), raw, rows, ctx)
-
-    def stream_reply(
-        self,
-        text: str,
-        context: dict[str, Any],
-        docs: list[Doc],
-        live: Callable[[list[str]], dict[str, dict]],
-        support_phone: str,
-        history: list[dict[str, str]] | None = None,
-    ) -> Iterator[tuple[str, Reply | None]]:
-        """Yields `(delta_text, None)` chunks while streaming, then `( '', final_Reply )` at the end."""
-        from config import AppConfig
-
-        ctx = dict(context)
-        if staff := _staff_match(text):
-            rep = Reply("no_answer", "That needs our support team, who can see your account and orders.", context=ctx, needs_staff=True, staff_category=staff[0])
-            yield rep.text, None
-            yield "", rep
-            return
-        if not docs:
-            rep = Reply("no_answer", "I can't look up products right now.", context=ctx, needs_staff=True, staff_category="product_question")
-            yield rep.text, None
-            yield "", rep
-            return
-
-        candidates = _select_candidates(text, docs, AppConfig.get().bedrock_top_k)
-        rows = live([d.product_id for d in candidates])
-        catalog_items = _catalogue_prompt_context(candidates, rows)
-        system = self._build_system(catalog_items, support_phone, streaming=True)
-
-        marker = "[[META:"
-        buf = ""
-        full_raw = ""
-        in_meta = False
-        for chunk in BedrockClientFactory.create().converse_stream(system, _bedrock_messages(history, text), max_tokens=AppConfig.get().bedrock_max_tokens):
-            full_raw += chunk
-            if in_meta:
-                continue
-            buf += chunk
-            idx = buf.find(marker)
-            if idx != -1:
-                visible = buf[:idx].rstrip()
-                if visible:
-                    yield visible, None
-                in_meta = True
-                buf = ""
-                continue
-            # Keep up to len(marker)-1 trailing chars in case `[[META:` spans chunk boundaries.
-            safe_len = max(0, len(buf) - (len(marker) - 1))
-            if safe_len:
-                yield buf[:safe_len], None
-                buf = buf[safe_len:]
-
-        if not in_meta and buf:
-            yield buf, None
-
-        visible_full = full_raw
-        parsed = None
-        if marker in full_raw:
-            head, _, tail = full_raw.partition(marker)
-            visible_full = head.strip()
-            meta_json, _, _ = tail.partition("]]")
-            parsed = _parse_json_reply(meta_json)
-        if parsed is not None and "text" not in parsed:
-            parsed["text"] = visible_full
-        yield "", _validate_reply(parsed, visible_full, rows, ctx)
 
 
 class AssistantEngineFactory:

@@ -11,4 +11,3 @@ class HealthOut(CamelModel):
 class ReadyOut(CamelModel):
     status: str
     database: bool
-    redis: bool | None = None  # None: Redis is not configured (in-process cache)

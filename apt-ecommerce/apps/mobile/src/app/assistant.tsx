@@ -9,7 +9,7 @@ import { colors, radii, spacing } from "@aeroparthub/design-tokens";
 import { formatPaise } from "@aeroparthub/types";
 import { mediaSource } from "@/lib/images";
 
-/** Live streaming product guide backed by Bedrock + pgvector SSE with hydrated product cards. */
+/** Product guide backed by Bedrock + pgvector, with hydrated product cards. */
 export default function Assistant() {
   const router = useRouter();
   const { chat, isLoading, send, handoff } = useAssistantChat();
@@ -30,7 +30,7 @@ export default function Assistant() {
       <StatusBar style="light" />
       <View style={styles.head}>
         <View style={styles.avatar}><Feather name="star" size={17} color="#fff" /></View>
-        <View style={{ flex: 1 }}><Text style={{ color: "#fff", fontWeight: "700" }}>AeroPartHub product guide</Text><Text style={{ color: "#c6d5fa", fontSize: 11 }}>AI build guide · streams answers & part cards</Text></View>
+        <View style={{ flex: 1 }}><Text style={{ color: "#fff", fontWeight: "700" }}>AeroPartHub product guide</Text><Text style={{ color: "#c6d5fa", fontSize: 11 }}>AI build guide · answers & part cards</Text></View>
         <Pressable onPress={() => handoff.mutate()} disabled={handoff.isPending || chat?.status === "handed_off"} hitSlop={8} style={{ paddingHorizontal: 8 }} accessibilityRole="button" accessibilityLabel="Talk to support team">
           <Text style={{ color: "#c6d5fa", fontSize: 11, fontWeight: "700" }}>{chat?.status === "handed_off" ? "Sent to team" : "Ask human"}</Text>
         </Pressable>
@@ -41,7 +41,7 @@ export default function Assistant() {
         {lines.map((m) => (
           <View key={m.id} style={[styles.bubble, m.role === "user" ? styles.user : m.role === "system" ? styles.sys : styles.bot]}>
             <Text style={{ fontSize: 14, lineHeight: 20, color: m.role === "user" ? "#fff" : colors.ink }}>
-              {m.streaming && !m.text ? "Searching specifications and matching parts…" : m.text}
+              {m.pending && !m.text ? "Searching specifications and matching parts…" : m.text}
             </Text>
             {(m.products ?? []).map((p) => {
               const thumb = mediaSource(p.primaryImage?.url);

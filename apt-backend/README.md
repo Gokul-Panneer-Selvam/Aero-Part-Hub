@@ -21,12 +21,10 @@ python -m venv .venv
 **Database** — pick one. Copy `.env.example` to `.env` first.
 
 ```bash
-docker compose up -d db redis                             # PostgreSQL on :5433, Redis on :6379
+docker compose up -d db                                   # PostgreSQL on :5433
 # or, without Docker (embedded PostgreSQL, writes DATABASE_URL into .env):
 .venv\Scripts\python scripts\dev_db.py
 ```
-
-Redis is optional on one machine: if it is not reachable (or `REDIS_URL` is empty) the cache and rate limiter run in-process. Production requires it.
 
 ```bash
 .venv\Scripts\python -m alembic upgrade head              # create tables
@@ -64,7 +62,7 @@ schemas/                     database tables (SQLAlchemy), one file per area: ca
 dto/                         DTOs shared by every module (base_dto.py: CamelModel, StrictModel)
 clients/                     everything outside the app: db_client.py (pool + UnitOfWork), email_client.py, push_client.py,
                              payment_client.py, shipping_client.py, gstin_client.py, social_auth_client.py,
-                             cache_client.py (Redis or in-process), storage_client.py (local disk or Cloudflare R2), secrets_client.py
+                             cache_client.py (in-process), storage_client.py (local disk or Cloudflare R2), secrets_client.py
 utils/                       exceptions + exception_handlers, jwt_util, security_util, permission_util, pagination_util,
                              ratelimit_util, response_util (envelope), route_util (typed responses), file_delivery_util, logger_util …
 jobs/                        background and admin jobs, one file per module (order_job.py, notification_job.py …) + job_registry.py

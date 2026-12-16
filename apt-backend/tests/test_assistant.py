@@ -441,19 +441,12 @@ def test_boto3_bedrock_client_adapter_and_errors():
                 raise self.fail
             return {"output": {"message": {"content": [{"text": "Hello from Claude Haiku"}]}}}
 
-        def converse_stream(self, **kw):
-            self.calls.append(("stream", kw))
-            if self.fail:
-                raise self.fail
-            return {"stream": [{"contentBlockDelta": {"delta": {"text": "Hello "}}}, {"contentBlockDelta": {"delta": {"text": "world"}}}]}
-
     rt = FakeRuntime()
     client = Boto3BedrockClient(runtime=rt)
     vec = client.embed("4S battery")
     assert len(vec) == 1024 and rt.calls[0][1]["modelId"] == "amazon.titan-embed-text-v2:0"
     assert json.loads(rt.calls[0][1]["body"]) == {"inputText": "4S battery", "dimensions": 1024, "normalize": True}
     assert client.converse("sys", [{"role": "user", "content": [{"text": "hi"}]}]) == "Hello from Claude Haiku"
-    assert list(client.converse_stream("sys", [{"role": "user", "content": [{"text": "hi"}]}])) == ["Hello ", "world"]
 
     with pytest.raises(AssistantProviderTimeout):
         Boto3BedrockClient(runtime=FakeRuntime(TimeoutError("read timed out"))).embed("x")
@@ -461,7 +454,7 @@ def test_boto3_bedrock_client_adapter_and_errors():
         Boto3BedrockClient(runtime=FakeRuntime(RuntimeError("service error"))).converse("s", [])
 
 
-def test_pgvector_sync_bedrock_engine_sse_stream_and_semantic_search(client, admin, db, monkeypatch):
+def test_pgvector_sync_bedrock_engine_and_semantic_search(client, admin, db, monkeypatch):
     import json
 
     from clients.bedrock_client import BedrockClientFactory
@@ -474,7 +467,6 @@ def test_pgvector_sync_bedrock_engine_sse_stream_and_semantic_search(client, adm
         def __init__(self):
             self.embed_calls = []
             self.converse_calls = []
-            self.stream_calls = []
 
         def embed(self, text, *, dimensions=None):
             self.embed_calls.append(text)
@@ -497,14 +489,6 @@ def test_pgvector_sync_bedrock_engine_sse_stream_and_semantic_search(client, adm
                 "needsStaff": False,
                 "staffCategory": "other",
             })
-
-        def converse_stream(self, system, messages, *, max_tokens=None, temperature=0.2):
-            self.stream_calls.append((system, messages))
-            meta = json.dumps({"kind": "recommend", "productIds": [p_match["id"], p_oos["id"]], "needsStaff": False, "staffCategory": "other"})
-            # Split across chunk boundaries including inside [[META: to verify trailer buffering.
-            full = f"Top pick: AeroMax Quantum 4S Pack.\n[[ME" + f"TA:{meta}]]"
-            for i in range(0, len(full), 7):
-                yield full[i : i + 7]
 
     fake = FakeBedrock()
     cfg = AppConfig.get()
@@ -533,16 +517,11 @@ def test_pgvector_sync_bedrock_engine_sse_stream_and_semantic_search(client, adm
         staff_r = say(client, cid, h, "where is my order")
         assert staff_r["signInRequired"] is True and len(fake.converse_calls) == before
 
-        # 4. Assistant SSE streaming endpoint streams deltas without leaking [[META: and ends with validated SendOut.
-        stream_resp = client.post(f"{API}/assistant/conversations/{cid}/messages/stream", json={"text": "cinema drone"}, headers=h)
-        assert stream_resp.status_code == 200 and stream_resp.headers["content-type"].startswith("text/event-stream")
-        raw_sse = stream_resp.text
-        assert "[[META:" not in raw_sse and "event: delta" in raw_sse and "event: done" in raw_sse
-        done_line = [ln for ln in raw_sse.splitlines() if ln.startswith("data: ")][-1]
-        done_payload = json.loads(done_line[len("data: "):])
-        assert done_payload["message"]["kind"] == "recommend"
-        assert [p["id"] for p in done_payload["message"]["products"]] == [p_match["id"]]
-        assert done_payload["message"]["text"] == "Top pick: AeroMax Quantum 4S Pack."
+        # 4. A second plain request/response turn returns the validated reply with no leaked meta text.
+        second = say(client, cid, h, "cinema drone")
+        assert second["message"]["kind"] == "recommend" and "[[META:" not in second["message"]["text"]
+        assert [p["id"] for p in second["message"]["products"]] == [p_match["id"]]
+        assert client.post(f"{API}/assistant/conversations/{cid}/messages/stream", json={"text": "x"}, headers=h).status_code in (404, 405)
 
         # 5. Catalogue /products?q=... falls back to pgvector semantic search when keyword search has no literal match.
         sem_resp = client.get(f"{API}/products", params={"q": "filmmaking"})

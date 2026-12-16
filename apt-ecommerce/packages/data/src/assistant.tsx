@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProductCard } from "@aeroparthub/types";
 import { useApi } from "./index";
 
-export type ChatLine = { id: string; role: "user" | "assistant" | "system"; text: string; products: ProductCard[]; streaming?: boolean };
+export type ChatLine = { id: string; role: "user" | "assistant" | "system"; text: string; products: ProductCard[]; pending?: boolean };
 type Chat = { id: string; status: string; lines: ChatLine[] };
 
 const KEY = ["assistant", "conversation"] as const;
@@ -38,23 +38,21 @@ export function useAssistantChat() {
       const id = chat.data?.id;
       if (!id) throw new Error("The product guide is not available right now.");
       const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      const streamId = `stream-${stamp}`;
+      const pendingId = `pending-${stamp}`;
       append([
         { id: `local-${stamp}`, role: "user", text, products: [] },
-        { id: streamId, role: "assistant", text: "", products: [], streaming: true },
+        { id: pendingId, role: "assistant", text: "", products: [], pending: true },
       ]);
       try {
-        const res = await shop.streamMessage(id, text, (delta) => {
-          patchLine(streamId, (line) => ({ ...line, text: line.text + delta }));
-        });
-        return { streamId, res };
+        const res = await shop.sendMessage(id, text);
+        return { pendingId, res };
       } catch (err) {
-        removeLine(streamId);
+        removeLine(pendingId);
         throw err;
       }
     },
-    onSuccess: ({ streamId, res }) =>
-      patchLine(streamId, () => toLine({ ...res.message, products: res.message.products }), res.conversationStatus),
+    onSuccess: ({ pendingId, res }) =>
+      patchLine(pendingId, () => toLine({ ...res.message, products: res.message.products }), res.conversationStatus),
     onError: () => append([{ id: `err-${Date.now()}`, role: "system", text: "Sorry, I could not answer that. Please try again.", products: [] }]),
   });
   const handoff = useMutation({

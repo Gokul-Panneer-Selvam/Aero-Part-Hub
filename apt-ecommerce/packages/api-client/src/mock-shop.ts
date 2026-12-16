@@ -565,12 +565,6 @@ export function createMockShopApi(deps: MockShopDeps): ShopApi {
       };
     },
 
-    async streamMessage(conversationId: string, text: string, onDelta: (deltaText: string) => void) {
-      const res = await this.sendMessage(conversationId, text);
-      if (res.message.text) onDelta(res.message.text);
-      return res;
-    },
-
     async handoff(conversationId: string, summary?: string) {
       await deps.wait();
       const session = conversations.get(conversationId);

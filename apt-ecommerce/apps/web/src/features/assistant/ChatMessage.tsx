@@ -12,7 +12,7 @@ type Props = { message: ChatLine; surface: "floating" | "page" };
 export function ChatMessage({ message, surface }: Props) {
   const nav = useNav();
   const setAssistantOpen = useUiStore((s) => s.setAssistantOpen);
-  const copy = message.text || (message.streaming ? "Thinking..." : "");
+  const copy = message.text || (message.pending ? "Thinking..." : "");
 
   return (
     <div className={`${surface === "floating" ? "za-chat-bubble" : "za-message"} ${message.role === "user" ? "user" : "assistant"}`}>

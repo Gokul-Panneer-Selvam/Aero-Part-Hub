@@ -90,8 +90,6 @@ def _check_production_config(settings) -> None:
         problems.append("COOKIE_SECURE must be true (HTTPS only)")
     if settings.jwt_secret.startswith("dev-"):
         problems.append("JWT_SECRET must be set to a long random secret")
-    if not settings.redis_url:
-        problems.append("REDIS_URL must be set (shared cache and rate limiter)")
     if settings.storage_backend != "r2":
         problems.append("STORAGE_BACKEND must be 'r2'")
     elif not (settings.r2_account_id and settings.r2_access_key_id and settings.r2_secret_access_key and settings.r2_public_bucket and settings.r2_private_bucket and settings.cdn_base_url):
@@ -206,10 +204,7 @@ def create_app() -> FastAPI:
     @app.get(f"{API_PREFIX}/ready", tags=["System"], response_model=ReadyOut)
     def ready():
         ok = Database.get_instance().health_check()
-        cache = get_cache()
-        redis_ok = cache.ping() if cache.backend.kind == "redis" else None  # None: not configured (in-process cache)
-        ready = ok and redis_ok is not False
-        return JSONResponse({"status": "ready" if ready else "unavailable", "database": ok, "redis": redis_ok}, status_code=200 if ready else 503)
+        return JSONResponse({"status": "ready" if ok else "unavailable", "database": ok}, status_code=200 if ok else 503)
 
     app.include_router(file_router.router, prefix=API_PREFIX)
     app.include_router(catalogue_router.router, prefix=API_PREFIX)

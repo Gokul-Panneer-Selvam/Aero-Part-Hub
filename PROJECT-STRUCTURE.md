@@ -32,7 +32,7 @@ apt-backend/
 ├── config.py            AppConfig: every setting, read from the environment / .env
 ├── cli.py               command line for jobs (python -m cli --help)
 ├── alembic.ini          migration settings
-├── docker-compose.yml   PostgreSQL 16 and Redis 7 for local use
+├── docker-compose.yml   PostgreSQL 16 for local use
 ├── requirements*.txt    runtime and development dependencies
 ├── pytest.ini
 ├── .env.example         copy to .env
@@ -112,7 +112,7 @@ A table change needs both the model here and a new file in `migrations/versions/
 
 | Folder | Files |
 |---|---|
-| `clients/` | `db_client` (connection pool, unit of work) · `cache_client` (Redis or in-process) · `storage_client` (local disk or Cloudflare R2) · `email_client` · `push_client` · `payment_client` (Razorpay or mock) · `shipping_client` · `gstin_client` · `social_auth_client` · `secrets_client` (AWS Secrets Manager) · `exceptions` |
+| `clients/` | `db_client` (connection pool, unit of work) · `cache_client` (in-process cache) · `storage_client` (local disk or Cloudflare R2) · `email_client` · `push_client` · `payment_client` (Razorpay or mock) · `shipping_client` · `gstin_client` · `social_auth_client` · `secrets_client` (AWS Secrets Manager) · `exceptions` |
 | `utils/` | **errors and responses:** `exceptions`, `exception_handlers`, `response_util`, `route_util`, `openapi_util`<br>**security:** `security_util`, `jwt_util`, `password_util`, `permission_util`, `ratelimit_util`<br>**helpers:** `id_util`, `pagination_util`, `query_util`, `india_util`, `navigation_util`, `file_delivery_util`, `logger_util` |
 | `dto/` | `base_dto` (camelCase base models) · `file_dto` (download link) · `system_dto` (health) |
 | `jobs/` | `base_job`, `job_registry` (the list of commands), then one `*_job.py` per area |

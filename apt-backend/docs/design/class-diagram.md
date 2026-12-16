@@ -1128,6 +1128,6 @@ Dependency rule: `modules/*` may depend on `infra/*` **interfaces**, never on co
 ## 16. Open design decisions
 
 1. **Framework**: NestJS (decorators + built-in DI) vs Fastify + a small container. The class design above works with both; NestJS maps `Container` to its module system.
-2. **Event transport**: DB-polling outbox (v1, simple, transactional) vs a broker (SQS/Kafka) later — `OutboxEventBus` is the only class that changes.
+2. **Event transport**: DB-polling outbox (v1, simple, transactional) vs a message broker later — `OutboxEventBus` is the only class that changes.
 3. **Background jobs**: in-process scheduler with advisory locks vs a queue (BullMQ/pg-boss). Jobs are written against a `JobRunner` interface to keep this open.
 4. **ORM vs query builder**: repositories hide it; recommendation is a typed query builder (Kysely) to keep SQL explicit for the locking/ledger code.

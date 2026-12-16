@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Iterator
 from typing import Any, Protocol
 
 from clients.exceptions import AssistantProviderTimeout, AssistantProviderUnavailable
@@ -31,15 +30,6 @@ class BedrockClient(Protocol):
         max_tokens: int | None = None,
         temperature: float = 0.2,
     ) -> str: ...
-
-    def converse_stream(
-        self,
-        system: str,
-        messages: list[dict[str, Any]],
-        *,
-        max_tokens: int | None = None,
-        temperature: float = 0.2,
-    ) -> Iterator[str]: ...
 
 
 def _is_timeout(exc: Exception) -> bool:
@@ -112,33 +102,6 @@ class Boto3BedrockClient:
             raise AssistantProviderUnavailable() from exc
         blocks = (((resp.get("output") or {}).get("message") or {}).get("content")) or []
         return "".join(b.get("text", "") for b in blocks if isinstance(b, dict)).strip()
-
-    def converse_stream(
-        self,
-        system: str,
-        messages: list[dict[str, Any]],
-        *,
-        max_tokens: int | None = None,
-        temperature: float = 0.2,
-    ) -> Iterator[str]:
-        try:
-            resp = self._rt.converse_stream(
-                modelId=self.chat_model_id,
-                system=[{"text": system}],
-                messages=messages,
-                inferenceConfig={"maxTokens": max_tokens or self.default_max_tokens, "temperature": temperature},
-            )
-            stream = resp.get("stream") or []
-            for event in stream:
-                delta = ((event.get("contentBlockDelta") or {}).get("delta") or {}).get("text")
-                if delta:
-                    yield delta
-        except Exception as exc:
-            log.warning("Bedrock converse_stream failed: %s", type(exc).__name__)
-            if _is_timeout(exc):
-                raise AssistantProviderTimeout() from exc
-            raise AssistantProviderUnavailable() from exc
-
 
 class BedrockClientFactory:
     """Process-wide holder for the active Bedrock runtime client."""

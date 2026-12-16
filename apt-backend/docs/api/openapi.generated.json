@@ -14557,79 +14557,6 @@
     }
    }
   },
-  "/api/v1/assistant/conversations/{conversation_id}/messages/stream": {
-   "post": {
-    "tags": [
-     "Assistant"
-    ],
-    "summary": "Send a message and stream the assistant's reply over Server-Sent Events (SSE)",
-    "operationId": "send_stream_api_v1_assistant_conversations__conversation_id__messages_stream_post",
-    "parameters": [
-     {
-      "name": "conversation_id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Conversation Id"
-      }
-     }
-    ],
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/MessageIn"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "required": [
-          "success",
-          "message",
-          "meta"
-         ],
-         "properties": {
-          "success": {
-           "type": "boolean",
-           "const": true
-          },
-          "message": {
-           "type": "string"
-          },
-          "data": {},
-          "meta": {
-           "$ref": "#/components/schemas/ResponseMeta"
-          },
-          "error": {
-           "type": "null"
-          }
-         }
-        }
-       }
-      }
-     },
-     "default": {
-      "description": "Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ErrorEnvelope"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
   "/api/v1/assistant/conversations/{conversation_id}": {
    "get": {
     "tags": [
@@ -45431,17 +45358,6 @@
      "database": {
       "type": "boolean",
       "title": "Database"
-     },
-     "redis": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Redis"
      }
     },
     "type": "object",

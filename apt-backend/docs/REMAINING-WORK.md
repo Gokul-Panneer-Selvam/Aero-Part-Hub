@@ -16,7 +16,6 @@ Legend: **DECIDE** needs your decision · **TODO** work to do · **RISK** known 
 | Logging | JSON lines in every environment; request id on every line; job run id in `cli.py`; outbound calls to Razorpay, push and Google send `X-Request-Id`. |
 | Auth | 15-minute JWT access token + rotating refresh token stored hashed (reuse detection). Web also gets an HttpOnly `zp_refresh` cookie. |
 | Who may call | No per-request API key. `origin_gate` refuses browser calls from origins outside `CORS_ORIGINS` (`FORBIDDEN_ORIGIN`); mobile sends `X-Client: mobile`. This cannot stop a script that forges headers; tokens and rate limits protect private data. |
-| Redis | Shared cache and rate limiter when `REDIS_URL` is set (compose service, `/ready` reports it, production requires it). Public catalogue reads cached with namespace-version invalidation on any admin write. In-process fallback otherwise. |
 | Object storage / CDN | `clients/storage_client.py`: Cloudflare R2 or local folder. Import images go to the public bucket, evidence photos to the private bucket; the DB keeps the key; the API returns `CDN_BASE_URL/<key>`. Production requires R2 + CDN settings. |
 | File downloads | All 13 file endpoints answer `{url, filename, contentType, sizeBytes, expiresAt}` (signed link, 10 minutes). Locally `/api/v1/files/<token>`; on R2 a presigned URL. |
 | Secrets | `clients/secrets_client.py`: if `AWS_SECRET_NAME` (+ `AWS_REGION`) is set, the JSON secret overrides env values at start-up; production refuses to start if it cannot be read. |
@@ -56,7 +55,6 @@ Migrations added: `0012_jwt_refresh_rotation`, `0013_object_storage`, `0014_drop
 ### 2.4 Needs real services (never run here)
 | # | Item | Type |
 |---|------|------|
-| B30a | Redis code is only tested with an in-process fake; the `redis` package is not installed in this environment. Try it against a real Redis (`docker compose up redis`). | TODO |
 | B26a | R2 is only tested with a fake S3 client; `boto3` is not installed here. Set up the R2 buckets, the CDN custom domain and CORS in Cloudflare; add a lifecycle rule for old private files; upload the seeded `static/images/*` to R2 and update those DB paths (they still use the legacy `static/...` URL form). | TODO |
 | B27a | The AWS Secrets Manager loader is tested with a fake fetcher. Create the secret (JSON of setting names such as `JWT_SECRET`, `DATABASE_URL`, `R2_SECRET_ACCESS_KEY`) and an IAM role. HSTS/CSP headers are still left to the proxy. | TODO |
 | B29a | If the API must be callable only from our own servers, add a server-side layer (Next.js BFF holding a secret). Not done; see "Who may call" above. | DECIDE |
@@ -73,8 +71,8 @@ Migrations added: `0012_jwt_refresh_rotation`, `0013_object_storage`, `0014_drop
 - Rebrand assumptions to confirm: email domain `aeroparthub.co`, seeded staff `owner@aeroparthub.co` with password `AeroPartHub@123` (dev only), app scheme `aeroparthub://`, webhook header `X-AeroPartHub-Webhook-Key`, local Postgres user/db/volume renamed (an existing local `zeptron` database is not picked up), mobile bundle IDs not checked.
 - Folders `apt-backend`, `apt-ecommerce`, `apt-project-source` and the file `apt-backend-requirements.md` were left unrenamed on purpose; rename together later.
 - Open: live courier adapter, Razorpay live credentials, staff email domain.
-- Production settings to set: `JWT_SECRET`, `OTP_PEPPER`, `SIGNING_SECRET`, `CORS_ORIGINS`, secure cookies, `REDIS_URL`, `STORAGE_BACKEND=r2` with the R2 and CDN values, Razorpay keys (the start-up check refuses to run without them).
-- New env vars: `JWT_SECRET`, `JWT_ISSUER`, `ACCESS_TOKEN_MINUTES`, `REFRESH_REUSE_GRACE_SECONDS`, `REDIS_URL`, `CACHE_ENABLED`, `CACHE_PREFIX`, `STORAGE_BACKEND`, `PRIVATE_DIR`, `R2_*`, `CDN_BASE_URL`, `SIGNED_URL_TTL_SECONDS`, `AWS_SECRET_NAME`, `AWS_REGION`. `API_KEYS` no longer exists.
+- Production settings to set: `JWT_SECRET`, `OTP_PEPPER`, `SIGNING_SECRET`, `CORS_ORIGINS`, secure cookies, `STORAGE_BACKEND=r2` with the R2 and CDN values, Razorpay keys (the start-up check refuses to run without them).
+- New env vars: `JWT_SECRET`, `JWT_ISSUER`, `ACCESS_TOKEN_MINUTES`, `REFRESH_REUSE_GRACE_SECONDS`, `CACHE_ENABLED`, `CACHE_PREFIX`, `STORAGE_BACKEND`, `PRIVATE_DIR`, `R2_*`, `CDN_BASE_URL`, `SIGNED_URL_TTL_SECONDS`, `AWS_SECRET_NAME`, `AWS_REGION`. `API_KEYS` no longer exists.
 
 ---
 
@@ -106,7 +104,7 @@ Web, done: catalogue (URL = backend query params, server filters/facets/sort, cu
 ## 4. Suggested order
 1. B1 + B2: run the full suite and the migration check once.
 2. B21: commit in slices.
-3. Try Redis, R2 and Secrets Manager for real (B30a, B26a, B27a).
+3. Try R2 and Secrets Manager for real (B26a, B27a).
 4. Frontend: try the web storefront against a running API, then F11 (admin, mobile), F12, F13.
 5. B17 remaining conversions, B5 shim removal, B22 docs.
 

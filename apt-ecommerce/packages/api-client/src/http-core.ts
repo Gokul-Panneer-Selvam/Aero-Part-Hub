@@ -165,72 +165,8 @@ export function createHttp(opts: HttpOptions) {
 
   const data = async <T>(path: string, init?: RequestInit & { json?: unknown; auth?: boolean }) => (await request<T>(path, init)).data as T;
 
-  async function streamSse(
-    path: string,
-    init: RequestInit & { json?: unknown; auth?: boolean } = {},
-    onEvent: (event: string, data: unknown) => void,
-  ): Promise<void> {
-    const open = async () => {
-      const headers = new Headers(init.headers);
-      headers.set("Accept", "text/event-stream");
-      headers.set("X-Request-Id", newRequestId());
-      if (client === "mobile") {
-        headers.set("X-Client", "mobile");
-        if (opts.appPlatform) headers.set("X-App-Platform", opts.appPlatform);
-        if (opts.appVersion) headers.set("X-App-Version", opts.appVersion);
-      }
-      const access = tokens.getAccess();
-      if (init.auth !== false && access) headers.set("Authorization", `Bearer ${access}`);
-      let body = init.body;
-      if (init.json !== undefined) {
-        headers.set("Content-Type", "application/json");
-        body = JSON.stringify(init.json);
-      }
-      return doFetch(base + path, { ...init, headers, body, credentials: client === "web" ? "include" : "omit" });
-    };
-
-    let res = await open();
-    if (res.status === 401 && init.auth !== false && (await refresh())) res = await open();
-    if (!res.ok) {
-      const parsed = res.headers.get("content-type")?.includes("json") ? ((await res.json()) as ApiEnvelope<any>) : null;
-      const e = parsed?.error;
-      throw new ApiError(res.status, e?.code ?? "HTTP_ERROR", parsed?.message ?? `Request failed (${res.status})`, e?.details, parsed?.meta?.requestId ?? res.headers.get("X-Request-Id") ?? undefined);
-    }
-    if (!res.body) throw new Error("Streaming response body is unavailable.");
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    const dispatchFrame = (rawFrame: string) => {
-      if (!rawFrame.trim()) return;
-      let eventName = "message";
-      const dataLines: string[] = [];
-      for (const line of rawFrame.split("\n")) {
-        if (line.startsWith("event:")) eventName = line.slice(6).trim();
-        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
-      }
-      if (!dataLines.length) return;
-      onEvent(eventName, JSON.parse(dataLines.join("\n")));
-    };
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-      let sep: number;
-      while ((sep = buffer.indexOf("\n\n")) !== -1) {
-        const frame = buffer.slice(0, sep);
-        buffer = buffer.slice(sep + 2);
-        dispatchFrame(frame);
-      }
-    }
-    buffer += decoder.decode().replace(/\r\n/g, "\n");
-    if (buffer.trim()) dispatchFrame(buffer);
-  }
-
   return {
     request,
-    streamSse,
     data,
     requestFull,
     /** GET an endpoint that answers with a file link (invoice, report, export) and start the download. */

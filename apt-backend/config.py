@@ -68,7 +68,6 @@ class Settings(BaseSettings):
     social_provider: str = "google"  # google | mock (tests)
 
     # ── commerce (M04) ──
-    redis_url: str = ""  # e.g. redis://localhost:6379/0 ; empty = in-process cache
     cache_enabled: bool = True
     cache_prefix: str = "aph"
     jwt_secret: str = "dev-jwt-secret-change-me"  # HS256 key for access tokens; MUST be set in production

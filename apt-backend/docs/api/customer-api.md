@@ -311,7 +311,7 @@ AI shopping assistant, grounded on the **synced knowledge snapshot** (see admin 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | POST | `/assistant/conversations` | guest/customer | → `{ id }` |
-| POST | `/assistant/conversations/{id}/messages` | same | `{ text }` → **AssistantMessage** (streams via `Accept: text/event-stream` or returns JSON) |
+| POST | `/assistant/conversations/{id}/messages` | same | `{ text }` → **AssistantMessage** (plain JSON request/response) |
 | GET | `/assistant/conversations/{id}` | same | Transcript |
 | POST | `/assistant/conversations/{id}/handoff` | customer | `{ summary? }` → creates a **Ticket** (`TKT-####`) with the transcript attached; the assistant does not promise outcomes |
 

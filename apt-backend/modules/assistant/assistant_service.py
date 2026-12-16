@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import re
 import secrets
-from collections.abc import Iterator
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -132,70 +131,6 @@ class AssistantService:
         else:
             result = engine.reply(text, dict(conv.context), docs, self._live, phone)
         return SendOut.of(self._finalize_reply(conv, text, result))
-
-    def prepare_stream(self, conv: ChatConversation, raw_text: str) -> dict[str, Any]:
-        """Validate turn & load prompt context before streaming so DB locks are never held across LLM HTTP calls."""
-        text = clean_text(raw_text, self.cfg.chat_message_max_chars)
-        if conv.message_count >= self.cfg.chat_max_messages:
-            raise ConversationFull()
-        if conv.status == "handed_off":
-            ticket = self.repo.get_ticket(conv.ticket_id)
-            return {"text": text, "handedOffRef": ticket.reference if ticket else None}
-        return {
-            "text": text,
-            "handedOffRef": None,
-            "context": dict(conv.context),
-            "history": self._history(conv.id),
-            "docs": self._docs_for_query(text),
-        }
-
-    def stream_events(
-        self,
-        conversation_id: str,
-        me: CustomerContext | None,
-        token: str | None,
-        prepared: dict[str, Any],
-    ) -> Iterator[tuple[str, dict[str, Any]]]:
-        """Execute streaming generation without holding a DB transaction, then commit and emit `done`."""
-        text = prepared["text"]
-        phone = self.cfg.support_phone
-        if prepared["handedOffRef"] is not None:
-            ref = prepared["handedOffRef"]
-            msg_text = f"Your request is with our support team as {ref}. Start a new chat to ask me something else, or call {phone}."
-            yield "delta", {"text": msg_text}
-            with UnitOfWork() as uow:
-                svc = AssistantService(uow)
-                conv = svc.find(conversation_id, me, token, lock=True)
-                svc._add(conv, "user", "text", text)
-                reply = svc._add(conv, "assistant", "text", msg_text)
-                payload = SendOut.of({"message": svc.message_view(reply), "handoff": None, "signInRequired": False, "conversationStatus": conv.status}).model_dump(by_alias=True, exclude_unset=True, mode="json")
-            yield "done", payload
-            return
-
-        def live_reader(ids: list[str]) -> dict[str, dict]:
-            with UnitOfWork() as read_uow:
-                return {r["id"]: r for r in catalogue_queries.rows_by_ids(read_uow.session, ids, public=True)}
-
-        engine = AssistantEngineFactory.create()
-        final_reply: Reply | None = None
-        if isinstance(engine, BedrockEngine):
-            for delta, rep in engine.stream_reply(text, prepared["context"], prepared["docs"], live_reader, phone, history=prepared["history"]):
-                if delta:
-                    yield "delta", {"text": delta}
-                if rep is not None:
-                    final_reply = rep
-        else:
-            final_reply = engine.reply(text, prepared["context"], prepared["docs"], live_reader, phone)
-            if final_reply.text:
-                yield "delta", {"text": final_reply.text}
-
-        assert final_reply is not None
-        with UnitOfWork() as uow:
-            svc = AssistantService(uow)
-            conv = svc.find(conversation_id, me, token, lock=True)
-            svc._add(conv, "user", "text", text)
-            payload = SendOut.of(svc._finalize_reply(conv, text, final_reply)).model_dump(by_alias=True, exclude_unset=True, mode="json")
-        yield "done", payload
 
     def _handoff_text(self, reference: str) -> str:
         return f"I've passed this to our support team. Your ticket reference is {reference}. You can also call us on {self.cfg.support_phone} and quote that number."

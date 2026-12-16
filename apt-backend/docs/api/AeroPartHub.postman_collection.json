@@ -8266,46 +8266,6 @@
      }
     },
     {
-     "name": "Send a message and stream the assistant's reply over Server-Sent Events (SSE)",
-     "request": {
-      "method": "POST",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": {
-       "raw": "{{baseUrl}}/assistant/conversations/:conversation_id/messages/stream",
-       "host": [
-        "{{baseUrl}}"
-       ],
-       "path": [
-        "assistant",
-        "conversations",
-        ":conversation_id",
-        "messages",
-        "stream"
-       ],
-       "variable": [
-        {
-         "key": "conversation_id",
-         "value": ""
-        }
-       ]
-      },
-      "body": {
-       "mode": "raw",
-       "raw": "{\n  \"text\": \"sample text\"\n}",
-       "options": {
-        "raw": {
-         "language": "json"
-        }
-       }
-      }
-     }
-    },
-    {
      "name": "The transcript",
      "request": {
       "method": "GET",

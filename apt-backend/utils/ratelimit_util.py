@@ -1,6 +1,6 @@
 """Small in-process sliding-window rate limiter for unauthenticated auth endpoints.
 
-With REDIS_URL set, counts live in Redis (fixed window) so every API instance shares them; otherwise this process keeps a sliding window.
+Counts are kept per API process.
 Per-account protection (OTP attempts, login lockout) lives in the database and is shared across instances.
 """
 from __future__ import annotations
@@ -11,7 +11,6 @@ from collections import defaultdict, deque
 
 from fastapi import Request
 
-from clients.cache_client import get_cache
 from config import AppConfig
 from utils.exceptions import RateLimited
 
@@ -30,11 +29,6 @@ def rate_limit(name: str, limit: int, window_seconds: int):
             return
         ip = request.client.host if request.client else "unknown"
         key, now = f"{name}:{ip}", time.monotonic()
-        shared = get_cache().hit(key, window_seconds)
-        if shared is not None:
-            if shared > limit:
-                raise RateLimited(headers={"Retry-After": str(window_seconds)})
-            return
         with _lock:
             q = _hits[key]
             while q and now - q[0] > window_seconds:

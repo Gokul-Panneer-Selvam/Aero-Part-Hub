@@ -133,9 +133,6 @@ def test_production_config_check(monkeypatch):
     with pytest.raises(RuntimeError, match="JWT_SECRET"):
         _check_production_config(cfg)
     monkeypatch.setattr(cfg, "jwt_secret", "j" * 40)
-    with pytest.raises(RuntimeError, match="REDIS_URL"):
-        _check_production_config(cfg)
-    monkeypatch.setattr(cfg, "redis_url", "redis://redis:6379/0")
     with pytest.raises(RuntimeError, match="STORAGE_BACKEND"):
         _check_production_config(cfg)
     monkeypatch.setattr(cfg, "storage_backend", "r2")
