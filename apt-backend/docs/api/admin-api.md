@@ -280,7 +280,7 @@ Publishes the current catalogue to the assistant's knowledge snapshot. Staff rev
 | GET | `/knowledge-sync/preview` | `knowledge_sync.manage`* | **KnowledgeSyncPreview** (new / updated / removed, with changed fields) |
 | POST | `/knowledge-sync/jobs` 🔁🧾 | `knowledge_sync.manage`* | `{ catalogueVersion }` → `202` **KnowledgeSyncJob**; `409 SYNC_RUNNING` if one is in progress; `409 CATALOGUE_CHANGED` if preview is stale |
 | GET | `/knowledge-sync/jobs` | | History |
-| GET | `/knowledge-sync/jobs/{id}` | | Progress (poll or SSE) |
+| GET | `/knowledge-sync/jobs/{id}` | | Progress (poll) |
 | POST | `/knowledge-sync/jobs/{id}/retry` 🔁🧾 | | Retry a failed job (re-indexes failed items only) |
 
 \* Proposed key; Owner/Admin by default.
